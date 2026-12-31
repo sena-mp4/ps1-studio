@@ -482,35 +482,35 @@ export function createPresenterV2(): PresenterV2Rig {
   rootPelvis.position.y = 0.8;
   group.add(rootPelvis);
 
-  // Lower pelvis / feminine hip core (smoothly sculpted inside skirt)
+  // Lower pelvis / feminine hip core (opaque dark dress lining preventing any skin bleed)
   const hipGeo = sculptLoft(
     [
-      { y: -0.09, rx: 0.118, rz: 0.095, bulgeBack: 0.014 },
-      { y: -0.01, rx: 0.132, rz: 0.104, bulgeBack: 0.022 },
-      { y: 0.08, rx: 0.106, rz: 0.088, bulgeBack: 0.008 },
+      { y: -0.14, rx: 0.138, rz: 0.114, bulgeBack: 0.016 },
+      { y: -0.02, rx: 0.148, rz: 0.118, bulgeBack: 0.022 },
+      { y: 0.08, rx: 0.11, rz: 0.092, bulgeBack: 0.008 },
     ],
     { radialSegments: 22, curveSubdivs: 2 },
   );
-  addOutlined(rootPelvis, hipGeo, dressMat, 0.008, 'hips');
+  addOutlined(rootPelvis, hipGeo, dressMat, 0.0062, 'hips');
 
-  // === DETERMINISTIC VERLET CLOTH MINI-DRESS SKIRT ===
+  // === DETERMINISTIC VERLET CLOTH MINI-DRESS SKIRT (ample clearance >= +0.045 over thighs) ===
   const skirtCloth = createVerletClothMesh(
     {
       cols: 20,
       rows: 6,
-      restSpacingX: 0.04,
-      restSpacingY: 0.056,
+      restSpacingX: 0.052,
+      restSpacingY: 0.058,
       gravity: -8.6,
       damping: 0.89,
       constraintIters: 4,
-      cylindricalRadius: 0.124,
-      flareOut: 0.068,
-      colliderRadius: 0.112,
+      cylindricalRadius: 0.162,
+      flareOut: 0.092,
+      colliderRadius: 0.148,
     },
     dressMat,
     'presenter_verlet_skirt',
   );
-  skirtCloth.mesh.position.y = 0.04;
+  skirtCloth.mesh.position.y = 0.055;
   rootPelvis.add(skirtCloth.mesh);
 
   // === UPPER TORSO: Pinched hourglass waist -> smoothly contoured feminine bust -> bare shoulders ===
@@ -543,7 +543,7 @@ export function createPresenterV2(): PresenterV2Rig {
     torsoPivot,
     sculptLoft(bodiceRings, { radialSegments: 26, curveSubdivs: 2 }),
     dressMat,
-    0.009,
+    0.0068,
     'bodice',
   );
 
@@ -558,7 +558,7 @@ export function createPresenterV2(): PresenterV2Rig {
     torsoPivot,
     sculptLoft(chestSkinRings, { radialSegments: 24, curveSubdivs: 2 }),
     skinMat,
-    0.0085,
+    0.0062,
     'shoulders',
   );
 
@@ -611,137 +611,140 @@ export function createPresenterV2(): PresenterV2Rig {
   torsoPivot.add(headPivot);
 
   const headGeo = sculptFeminineHeadGeometry(28);
-  addOutlined(headPivot, headGeo, faceMat, 0.009, 'presenter_head');
+  addOutlined(headPivot, headGeo, faceMat, 0.0068, 'presenter_head');
 
   // Subtle sculpted ear shells tucked neatly behind cheek hair
   for (const s of [-1, 1] as const) {
-    const ear = addOutlined(headPivot, sculptEarGeometry(0.95), skinMat, 0.005);
-    ear.position.set(s * 0.142, -0.005, -0.018);
+    const ear = addOutlined(headPivot, sculptEarGeometry(0.95), skinMat, 0);
+    ear.position.set(s * 0.136, -0.005, -0.02);
     ear.rotation.y = s * -0.25;
   }
 
-  // Smooth full domed crown hair cap (zero bald gaps from ANY angle!)
+  // Unified sleek A-line gothic bob crown shell hugging the cranium seamlessly (zero detached chunks)
   const crownGeo = sculptLoft(
     [
-      { y: -0.14, rx: 0.132, rz: 0.115, oz: -0.072 }, // Dense nape bottom
-      { y: -0.05, rx: 0.158, rz: 0.142, oz: -0.056 },
-      { y: 0.04, rx: 0.17, rz: 0.162, oz: -0.026 },
-      { y: 0.125, rx: 0.162, rz: 0.158, oz: -0.018 },
-      { y: 0.175, rx: 0.124, rz: 0.122, oz: -0.016 },
+      { y: -0.18, rx: 0.156, rz: 0.132, oz: -0.058 }, // Continuous nape skirt
+      { y: -0.09, rx: 0.168, rz: 0.148, oz: -0.046 },
+      { y: 0.02, rx: 0.17, rz: 0.156, oz: -0.028 },
+      { y: 0.115, rx: 0.162, rz: 0.154, oz: -0.018 },
+      { y: 0.172, rx: 0.128, rz: 0.126, oz: -0.016 },
       { y: 0.198, rx: 0.052, rz: 0.054, oz: -0.016 },
     ],
-    { radialSegments: 26, curveSubdivs: 2 },
+    { radialSegments: 28, curveSubdivs: 2 },
   );
-  addOutlined(headPivot, crownGeo, hairMat, 0.0095, 'hair_crown');
+  addOutlined(headPivot, crownGeo, hairMat, 0.0072, 'hair_crown');
 
   // Dense layered back bob hair locks curving gracefully into the nape
   for (let i = -3; i <= 3; i++) {
-    const ang = (i / 3.4) * 0.85;
-    const xBase = Math.sin(ang) * 0.135;
-    const zBase = -Math.cos(ang) * 0.145 - 0.012;
+    const ang = (i / 3.2) * 1.15;
+    const xBase = Math.sin(ang) * 0.14;
+    const zBase = -Math.cos(ang) * 0.138 - 0.014;
     const backLock = sculptAlongSpline(
       [
-        [xBase * 0.85, 0.12, zBase * 0.92],
-        [xBase * 1.12, -0.02, zBase * 1.12],
-        [xBase * 1.05, -0.165, zBase * 1.02],
-        [xBase * 0.92, -0.225, zBase * 0.96],
+        [xBase * 0.88, 0.115, zBase * 0.92],
+        [xBase * 1.06, -0.03, zBase * 1.04],
+        [xBase * 1.08, -0.155, zBase * 0.96],
+        [xBase * 1.12, -0.21, zBase * 0.86],
       ],
-      [0.046, 0.052, 0.038, 0.012],
-      { radialSegments: 10, lengthSegments: 8, flattenZ: 0.48 },
+      [0.054, 0.056, 0.042, 0.014],
+      { radialSegments: 10, lengthSegments: 8, flattenZ: 0.36 },
     );
-    addOutlined(headPivot, backLock, hairMat, 0.006);
+    addOutlined(headPivot, backLock, hairMat, 0.0042);
   }
 
-  // Spring-pivoted STRAIGHT HORIZONTAL BANGS slightly above eyes (exposing full catchlight eyes & brows!)
+  // Spring-pivoted STRAIGHT HORIZONTAL BANGS hugging forehead cleanly (zero sticking-up horn/gap)
   const bangsPivot = new THREE.Group();
-  bangsPivot.position.set(0, 0.168, 0.088);
+  bangsPivot.position.set(0, 0.148, 0.086);
   headPivot.add(bangsPivot);
 
   const bangLeft = sculptAlongSpline(
     [
-      [-0.125, 0.018, -0.02],
-      [-0.086, -0.028, 0.045],
-      [-0.068, -0.078, 0.064],
+      [-0.128, -0.008, -0.02],
+      [-0.088, -0.028, 0.044],
+      [-0.068, -0.066, 0.062],
     ],
-    [0.052, 0.052, 0.044],
-    { radialSegments: 12, lengthSegments: 6, flattenZ: 0.36 },
+    [0.048, 0.048, 0.042],
+    { radialSegments: 12, lengthSegments: 6, flattenZ: 0.28 },
   );
-  addOutlined(bangsPivot, bangLeft, hairMat, 0.0055, 'bangs_left');
+  addOutlined(bangsPivot, bangLeft, hairMat, 0.004, 'bangs_left');
 
-  // Narrow vertical notch right between x = -0.036 and x = -0.018 (slightly left of center!)
+  // Crisp narrow vertical notch left of center (x = -0.036 .. -0.018)
   const bangRight = sculptAlongSpline(
     [
-      [0.058, 0.022, 0.012],
-      [0.054, -0.028, 0.052],
-      [0.052, -0.078, 0.068],
+      [0.062, -0.004, -0.004],
+      [0.058, -0.026, 0.048],
+      [0.056, -0.066, 0.066],
     ],
     [0.088, 0.082, 0.072],
-    { radialSegments: 12, lengthSegments: 6, flattenZ: 0.32 },
+    { radialSegments: 12, lengthSegments: 6, flattenZ: 0.28 },
   );
-  addOutlined(bangsPivot, bangRight, hairMat, 0.0055, 'bangs_right');
+  addOutlined(bangsPivot, bangRight, hairMat, 0.004, 'bangs_right');
 
-  // Twin sweeping A-line side locks flaring into TWO stacked crisp curved wing-tips on BOTH sides!
+  // Sleek unified cheek-hugging A-line side curtains curving into crisp twin wing-tips (NO floppy dog ears!)
   const leftWingPivot = new THREE.Group();
-  leftWingPivot.position.set(-0.138, 0.04, 0.024);
+  leftWingPivot.position.set(-0.118, 0.055, 0.012);
   headPivot.add(leftWingPivot);
 
   const rightWingPivot = new THREE.Group();
-  rightWingPivot.position.set(0.138, 0.04, 0.024);
+  rightWingPivot.position.set(0.118, 0.055, 0.012);
   headPivot.add(rightWingPivot);
 
   for (const s of [-1, 1] as const) {
     const wp = s < 0 ? leftWingPivot : rightWingPivot;
-    // Main cheek-framing lock + LOWER crisp outward curved wing-tip
-    const wingLow = sculptAlongSpline(
+    // Continuous sleek temple-to-jaw bob lock flaring outward cleanly at jawline (~±0.212 total max width)
+    const sideCurtain = sculptAlongSpline(
       [
-        [0, 0.08, -0.02],
-        [s * 0.028, -0.06, 0.028],
-        [s * 0.058, -0.175, 0.018],
-        [s * 0.132, -0.215, -0.01], // Crisp flared outer tip!
+        [s * -0.01, 0.095, -0.01],
+        [s * 0.022, -0.025, 0.022],
+        [s * 0.036, -0.145, 0.018],
+        [s * 0.092, -0.205, -0.008],
       ],
-      [0.048, 0.054, 0.042, 0.008],
-      { radialSegments: 12, lengthSegments: 10, flattenZ: 0.36 },
+      [0.054, 0.052, 0.036, 0.008],
+      { radialSegments: 12, lengthSegments: 10, flattenZ: 0.28 },
     );
-    addOutlined(wp, wingLow, hairMat, 0.007, `hair_wing_low_${s < 0 ? 'L' : 'R'}`);
+    addOutlined(wp, sideCurtain, hairMat, 0.0052, `hair_wing_low_${s < 0 ? 'L' : 'R'}`);
 
-    // UPPER stacked curved wing-tip pointing sharply outward
-    const wingHigh = sculptAlongSpline(
+    // Secondary crisp swept feather tip seamlessly hugging behind the lower wing-tip
+    const sideFeather = sculptAlongSpline(
       [
-        [s * 0.01, 0.04, -0.042],
-        [s * 0.052, -0.045, -0.028],
-        [s * 0.105, -0.092, -0.04],
-        [s * 0.162, -0.088, -0.055], // Stacked upper flare!
+        [s * 0.0, 0.06, -0.048],
+        [s * 0.032, -0.045, -0.034],
+        [s * 0.058, -0.132, -0.038],
+        [s * 0.098, -0.162, -0.048],
       ],
-      [0.044, 0.042, 0.028, 0.006],
-      { radialSegments: 10, lengthSegments: 8, flattenZ: 0.32 },
+      [0.048, 0.044, 0.028, 0.007],
+      { radialSegments: 10, lengthSegments: 8, flattenZ: 0.26 },
     );
-    addOutlined(wp, wingHigh, hairMat, 0.006, `hair_wing_high_${s < 0 ? 'L' : 'R'}`);
+    addOutlined(wp, sideFeather, hairMat, 0.0044, `hair_wing_high_${s < 0 ? 'L' : 'R'}`);
   }
 
-  // === SLENDER SCULPTED ARMS & ARTICULATED HANDS (THUMB + 4 FINGERS) ===
+  // === SLENDER SCULPTED ARMS & ARTICULATED HANDS (SEAMLESS SHOULDER JOINTS — ZERO RING SEAMS) ===
   const createArm = (side: -1 | 1) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.145, 0.355, 0.0);
+    shoulder.position.set(side * 0.136, 0.352, 0.0);
     torsoPivot.add(shoulder);
 
-    // Add smooth sphere cap at shoulder so arm connects seamlessly with torso
-    const shoulderCap = addOutlined(shoulder, new THREE.SphereGeometry(0.039, 14, 10), skinMat, 0.0065);
-    shoulderCap.position.set(0, -0.005, 0);
+    // Unoutlined smooth sphere tucked inside shoulder so zero dark puppet ring slices the skin!
+    const shoulderCap = addOutlined(shoulder, new THREE.SphereGeometry(0.038, 16, 12), skinMat, 0);
+    shoulderCap.position.set(side * -0.008, -0.006, 0);
 
     const upperGeo = sculptLoft(
       [
         { y: -0.24, rx: 0.026, rz: 0.027 },
         { y: -0.14, rx: 0.032, rz: 0.034 },
-        { y: -0.04, rx: 0.038, rz: 0.039 },
-        { y: 0.015, rx: 0.035, rz: 0.035 },
+        { y: -0.04, rx: 0.037, rz: 0.038 },
+        { y: 0.015, rx: 0.034, rz: 0.034 },
       ],
       { radialSegments: 16, curveSubdivs: 2 },
     );
-    addOutlined(shoulder, upperGeo, skinMat, 0.0075);
+    addOutlined(shoulder, upperGeo, skinMat, 0.0058);
 
     const elbow = new THREE.Group();
     elbow.position.set(0, -0.24, 0);
     shoulder.add(elbow);
+
+    const elbowCap = addOutlined(elbow, new THREE.SphereGeometry(0.026, 12, 8), skinMat, 0);
+    elbowCap.position.set(0, 0, 0);
 
     const foreGeo = sculptLoft(
       [
@@ -752,7 +755,7 @@ export function createPresenterV2(): PresenterV2Rig {
       ],
       { radialSegments: 16, curveSubdivs: 2 },
     );
-    addOutlined(elbow, foreGeo, skinMat, 0.007);
+    addOutlined(elbow, foreGeo, skinMat, 0.0054);
 
     const hand = sculptHandGroup(side, skinMat, {
       slender: true,
@@ -786,47 +789,48 @@ export function createPresenterV2(): PresenterV2Rig {
     hip.position.set(side * 0.068, -0.055, 0);
     rootPelvis.add(hip);
 
+    // Pale thigh skin begins cleanly below dress rim (y=-0.135) so ZERO skin triangles ever pierce the skirt!
     const thighGeo = sculptLoft(
       [
-        { y: -0.35, rx: 0.046, rz: 0.048, oz: 0.006 }, // Graceful knee
-        { y: -0.22, rx: 0.058, rz: 0.062 },
-        { y: -0.08, rx: 0.072, rz: 0.076 },
-        { y: 0.02, rx: 0.076, rz: 0.08 },
+        { y: -0.352, rx: 0.045, rz: 0.047, oz: 0.004 },
+        { y: -0.26, rx: 0.053, rz: 0.056 },
+        { y: -0.185, rx: 0.061, rz: 0.064 },
+        { y: -0.135, rx: 0.065, rz: 0.067 },
       ],
       { radialSegments: 20, curveSubdivs: 2 },
     );
-    addOutlined(hip, thighGeo, skinMat, 0.0085);
+    addOutlined(hip, thighGeo, skinMat, 0.0045);
 
     const knee = new THREE.Group();
     knee.position.set(0, -0.35, 0);
     hip.add(knee);
 
-    const kneeCap = addOutlined(knee, new THREE.SphereGeometry(0.046, 14, 10), skinMat, 0.0065);
-    kneeCap.position.set(0, 0.005, 0.003);
+    // Unoutlined knee blend cap eliminating puppet-joint ring seams
+    const kneeCap = addOutlined(knee, new THREE.SphereGeometry(0.045, 16, 12), skinMat, 0);
+    kneeCap.position.set(0, 0.004, 0.002);
 
-    // Signature stylized sculpted outer calf contour -> slender ankle
+    // Smooth tapered feminine calf contour -> slender ankle (zero spiky diamond flares!)
     const calfGeo = sculptLoft(
       [
-        { y: -0.315, rx: 0.028, rz: 0.031 }, // Slender ankle
-        { y: -0.225, rx: 0.04, rz: 0.044, ox: side * 0.006, oz: -0.006 },
+        { y: -0.315, rx: 0.029, rz: 0.032 }, // Slender ankle
+        { y: -0.225, rx: 0.041, rz: 0.044, ox: side * 0.004, oz: -0.005 },
         {
           y: -0.115,
-          rx: 0.058,
-          rz: 0.058,
-          ox: side * 0.014,
-          oz: -0.01,
+          rx: 0.054,
+          rz: 0.055,
+          ox: side * 0.008,
+          oz: -0.008,
           mod: (sinT) => {
-            // Subtle signature outer-calf diamond contour
             const outMatch = Math.max(0, side * sinT);
-            return { dr: outMatch * outMatch * 0.019 };
+            return { dr: outMatch * outMatch * 0.006 };
           },
         },
-        { y: -0.03, rx: 0.047, rz: 0.048, oz: 0.005 },
-        { y: 0.015, rx: 0.044, rz: 0.045 },
+        { y: -0.028, rx: 0.047, rz: 0.048, oz: 0.004 },
+        { y: 0.018, rx: 0.045, rz: 0.046 },
       ],
       { radialSegments: 20, curveSubdivs: 2 },
     );
-    addOutlined(knee, calfGeo, skinMat, 0.0085);
+    addOutlined(knee, calfGeo, skinMat, 0.0045);
 
     // Detailed heeled gothic Mary-Jane shoe (anchored cleanly at y = 0!)
     const ankle = new THREE.Group();
@@ -953,14 +957,14 @@ export function createPresenterV2(): PresenterV2Rig {
     let llX = 0; let rlX = 0; let lkX = 0; let rkX = 0; let laX = 0; let raX = 0;
 
     if (activeAct === 'walkTo') {
-      const wc = computeWalkCycle(activeActTime, 5.2, 0.38);
-      llX = wc.leftLegX; rlX = wc.rightLegX;
-      lkX = wc.leftKneeX; rkX = wc.rightKneeX;
+      const wc = computeWalkCycle(activeActTime, 5.2, 0.34);
+      llX = wc.leftLegX * 0.68; rlX = wc.rightLegX * 0.68;
+      lkX = wc.leftKneeX * 0.8; rkX = wc.rightKneeX * 0.8;
       laX = wc.leftAnkleX; raX = wc.rightAnkleX;
-      lsX = wc.leftArmX; rsX = wc.rightArmX;
-      leX = -0.34; reX = -0.34;
+      lsX = wc.leftArmX * 0.72; rsX = wc.rightArmX * 0.72;
+      leX = -0.36; reX = -0.36;
       bodyY = 0.8 + wc.hipBobY;
-      hipZ = wc.hipSwayZ;
+      hipZ = wc.hipSwayZ * 0.7;
       hipYaw = wc.hipYawY;
       torsoY += wc.torsoTwistY;
     } else if (activeAct === 'leanIntoLens') {
@@ -991,25 +995,25 @@ export function createPresenterV2(): PresenterV2Rig {
     rightArm.shoulder.rotation.set(rsX, 0, rsZ);
     rightArm.elbow.rotation.set(reX, 0, 0);
 
-    leftLeg.hip.rotation.set(llX, 0, -hipZ * 0.65);
+    leftLeg.hip.rotation.set(llX, 0, -hipZ * 0.25 + 0.022);
     leftLeg.knee.rotation.set(lkX, 0, 0);
     leftLeg.ankle.rotation.set(laX, 0, 0);
-    rightLeg.hip.rotation.set(rlX, 0, -hipZ * 0.65);
+    rightLeg.hip.rotation.set(rlX, 0, -hipZ * 0.25 - 0.022);
     rightLeg.knee.rotation.set(rkX, 0, 0);
     rightLeg.ankle.rotation.set(raX, 0, 0);
 
-    // === SECONDARY ACTION: Spring-Damper follow-through on Hair Bangs & Wing Tips! ===
-    const hairTargetX = (activeAct === 'walkTo' ? Math.sin(activeActTime * 10.4) * 0.045 : 0) + Math.sin(timeSec * 2.1) * 0.015;
-    const hairTargetZ = (activeAct === 'walkTo' ? Math.cos(activeActTime * 5.2) * 0.055 : 0) + Math.sin(timeSec * 1.55) * 0.032 - torsoZ * 0.85;
-    const bangsLag = solveSpringDamper1D(() => hairTargetX, timeSec, 11.5, 0.36, 0.35, 1 / 48);
-    const wingLagL = solveSpringDamper1D((t) => hairTargetZ + Math.sin(t * 2.6) * 0.045, timeSec, 10.2, 0.34, 0.35, 1 / 48);
-    const wingLagR = solveSpringDamper1D((t) => hairTargetZ - Math.cos(t * 2.4) * 0.045, timeSec, 10.2, 0.34, 0.35, 1 / 48);
+    // === SECONDARY ACTION: Spring-Damper follow-through on Hair Bangs & Wing Tips (subtle sleek motion) ===
+    const hairTargetX = (activeAct === 'walkTo' ? Math.sin(activeActTime * 10.4) * 0.03 : 0) + Math.sin(timeSec * 2.1) * 0.01;
+    const hairTargetZ = (activeAct === 'walkTo' ? Math.cos(activeActTime * 5.2) * 0.03 : 0) + Math.sin(timeSec * 1.55) * 0.018 - torsoZ * 0.45;
+    const bangsLag = solveSpringDamper1D(() => hairTargetX, timeSec, 11.5, 0.42, 0.35, 1 / 48);
+    const wingLagL = solveSpringDamper1D((t) => hairTargetZ + Math.sin(t * 2.6) * 0.022, timeSec, 10.2, 0.42, 0.35, 1 / 48);
+    const wingLagR = solveSpringDamper1D((t) => hairTargetZ - Math.cos(t * 2.4) * 0.022, timeSec, 10.2, 0.42, 0.35, 1 / 48);
 
-    bangsPivot.rotation.x = bangsLag * 0.9;
-    leftWingPivot.rotation.z = wingLagL * 1.35;
-    leftWingPivot.rotation.x = bangsLag * 0.6;
-    rightWingPivot.rotation.z = wingLagR * 1.35;
-    rightWingPivot.rotation.x = bangsLag * 0.6;
+    bangsPivot.rotation.x = bangsLag * 0.7;
+    leftWingPivot.rotation.z = wingLagL * 0.6;
+    leftWingPivot.rotation.x = bangsLag * 0.4;
+    rightWingPivot.rotation.z = wingLagR * 0.6;
+    rightWingPivot.rotation.x = bangsLag * 0.4;
 
     // === VERLET CLOTH: Mini-Dress Skirt trails velocity + gentle wind ===
     const effVx = activeAct === 'walkTo' ? walkVelX : 0;

@@ -165,9 +165,15 @@ varying float vFogDepth;
 
 void main() {
   vUv = uv;
-  vec4 worldPos = modelMatrix * vec4(position, 1.0);
+  vec4 localPos = vec4(position, 1.0);
+  vec3 localNormal = normal;
+  #ifdef USE_INSTANCING
+    localPos = instanceMatrix * localPos;
+    localNormal = mat3(instanceMatrix) * localNormal;
+  #endif
+  vec4 worldPos = modelMatrix * localPos;
   vWorldPos = worldPos.xyz;
-  vWorldNormal = normalize(mat3(modelMatrix) * normal);
+  vWorldNormal = normalize(mat3(modelMatrix) * localNormal);
 
   vec4 mvPosition = viewMatrix * worldPos;
   vFogDepth = -mvPosition.z;

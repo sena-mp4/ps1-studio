@@ -42,7 +42,7 @@
         { "name": "wind", "offsetSec": 0, "volume": 0.14 },
         { "name": "bell", "offsetSec": 0.25, "volume": 0.22 }
       ],
-      "pauseAfterSec": 0.28
+      "pauseAfterSec": 0.20
     },
     {
       "id": "b02_ring",
@@ -54,7 +54,7 @@
         { "name": "footsteps", "offsetSec": 0.3, "volume": 0.16 },
         { "name": "wind", "offsetSec": 2.4, "volume": 0.12 }
       ],
-      "pauseAfterSec": 0.24
+      "pauseAfterSec": 0.18
     },
     {
       "id": "b03_barrier",
@@ -68,7 +68,7 @@
         { "name": "barrierZap", "offsetSec": 4.2, "volume": 0.24 },
         { "name": "pixelBurst", "offsetSec": 4.35, "volume": 0.2 }
       ],
-      "pauseAfterSec": 0.26
+      "pauseAfterSec": 0.20
     },
     {
       "id": "b04_truce",
@@ -81,7 +81,7 @@
         { "name": "bell", "offsetSec": 0.2, "volume": 0.18 },
         { "name": "wind", "offsetSec": 1.6, "volume": 0.15 }
       ],
-      "pauseAfterSec": 0.26
+      "pauseAfterSec": 0.20
     },
     {
       "id": "b05_eras",
@@ -95,7 +95,7 @@
         { "name": "woodCrack", "offsetSec": 3.4, "volume": 0.24 },
         { "name": "tickingOdometer", "offsetSec": 4.6, "volume": 0.18 }
       ],
-      "pauseAfterSec": 0.24
+      "pauseAfterSec": 0.18
     },
     {
       "id": "b06_rifle",
@@ -109,15 +109,15 @@
         {
           "id": "solid_wood",
           "text": "MADEIRA MACIÇA",
-          "anchor": [-0.24, 0.22, 0.1],
-          "offsetPx": [0, -28],
+          "anchor": [-0.36, 0.20, 0.10],
+          "offsetPx": [0, -26],
           "showAt": 0.24
         },
         {
           "id": "obsidian",
           "text": "OBSIDIANA",
-          "anchor": [0.16, -0.1, 0.12],
-          "offsetPx": [0, 32],
+          "anchor": [0.16, -0.02, 0.12],
+          "offsetPx": [0, 30],
           "showAt": 0.38
         }
       ],
@@ -126,7 +126,7 @@
         { "name": "woodCrack", "offsetSec": 0.65, "volume": 0.2 },
         { "name": "slice", "offsetSec": 2.1, "volume": 0.24 }
       ],
-      "pauseAfterSec": 0.26
+      "pauseAfterSec": 0.20
     },
     {
       "id": "b07_robot",
@@ -141,7 +141,7 @@
         { "name": "pixelBurst", "offsetSec": 4.9, "volume": 0.24 },
         { "name": "staticBurst", "offsetSec": 5.1, "volume": 0.26 }
       ],
-      "pauseAfterSec": 0.28
+      "pauseAfterSec": 0.20
     },
     {
       "id": "b08_storm",
@@ -156,7 +156,7 @@
         { "name": "rain", "offsetSec": 4.5, "volume": 0.2 },
         { "name": "thunder", "offsetSec": 7.6, "volume": 0.22 }
       ],
-      "pauseAfterSec": 0.22
+      "pauseAfterSec": 0.18
     },
     {
       "id": "b09_echoes",
@@ -171,7 +171,7 @@
         { "name": "crumble", "offsetSec": 3.8, "volume": 0.24 },
         { "name": "pixelBurst", "offsetSec": 7.4, "volume": 0.18 }
       ],
-      "pauseAfterSec": 0.28
+      "pauseAfterSec": 0.20
     },
     {
       "id": "b10_dice_loop",
@@ -186,7 +186,7 @@
         { "name": "diceRoll", "offsetSec": 3.6, "volume": 0.24 },
         { "name": "saveChime", "offsetSec": 5.9, "volume": 0.2 }
       ],
-      "pauseAfterSec": 0.32
+      "pauseAfterSec": 0.24
     }
   ]
 }

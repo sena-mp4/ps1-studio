@@ -30,6 +30,7 @@ export type NpcAction =
   | 'sitByFire'
   | 'paceFire'
   | 'aim'
+  | 'guardWeapon'
   | 'lungeStrike'
   | 'recoilBack'
   | 'smash'
@@ -41,8 +42,11 @@ export type NpcAction =
 export interface Ps1NpcRig {
   readonly group: THREE.Group;
   readonly weaponMount: THREE.Group;
+  readonly rightHandSocket: THREE.Group;
+  readonly leftHandSocket: THREE.Group;
   readonly triangleCount: number;
   attachWeapon(weaponObj: THREE.Object3D): void;
+  attachLeftWeapon(weaponObj: THREE.Object3D): void;
   setAction(action: NpcAction, timeSec: number, progress?: number): void;
   setOpacity(opacity: number): void;
   setEnvironment(env: {
@@ -439,13 +443,13 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
     }
   }
 
-  // Arms & Weapon-Gripping Sculpted Hands
+  // Arms & Weapon-Gripping Sculpted Hands with dedicated sockets inside curled palms
   const createArm = (side: -1 | 1) => {
     const sh = new THREE.Group();
     sh.position.set(side * 0.215, 0.395, 0);
     torso.add(sh);
 
-    const shCap = addOutlined(sh, new THREE.SphereGeometry(0.068, 12, 10), tunicMat, 0.007);
+    const shCap = addOutlined(sh, new THREE.SphereGeometry(0.066, 12, 10), tunicMat, 0);
     shCap.position.y = -0.01;
 
     addOutlined(
@@ -459,12 +463,14 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
         { radialSegments: 14, curveSubdivs: 1 },
       ),
       tunicMat,
-      0.0085,
+      0.0072,
     );
 
     const el = new THREE.Group();
     el.position.set(0, -0.27, 0);
     sh.add(el);
+
+    addOutlined(el, new THREE.SphereGeometry(0.041, 10, 8), variant === 'prisoner' ? skinMat : tunicMat, 0);
 
     addOutlined(
       el,
@@ -477,13 +483,13 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
         { radialSegments: 14, curveSubdivs: 1 },
       ),
       variant === 'prisoner' ? skinMat : tunicMat,
-      0.008,
+      0.0068,
     );
 
     const handMat = variant === 'modern-agent' || variant === 'commander' ? bootMat : skinMat;
     const hand = sculptHandGroup(side, handMat, {
       slender: false,
-      curl: 0.85,
+      curl: 0.88,
       registerGeo: (g) => {
         track(g);
         return g;
@@ -492,15 +498,21 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
     hand.position.set(0, -0.24, 0);
     el.add(hand);
 
-    return { sh, el, hand };
+    // Socket strictly centered inside the curled fist grip (zero floating weapons!)
+    const socket = new THREE.Group();
+    socket.name = side > 0 ? 'rightHandSocket' : 'leftHandSocket';
+    socket.position.set(0, -0.062, 0.024);
+    hand.add(socket);
+
+    return { sh, el, hand, socket };
   };
 
   const armL = createArm(-1);
   const armR = createArm(1);
 
-  const weaponMount = new THREE.Group();
-  weaponMount.position.set(0, -0.285, 0.05);
-  armR.el.add(weaponMount);
+  const rightHandSocket = armR.socket;
+  const leftHandSocket = armL.socket;
+  const weaponMount = rightHandSocket;
 
   // Sturdy sculpted masculine legs & heavy boots
   const createLeg = (side: -1 | 1) => {
@@ -508,7 +520,7 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
     hip.position.set(side * 0.095, -0.04, 0);
     pelvis.add(hip);
 
-    const hipCap = addOutlined(hip, new THREE.SphereGeometry(0.095, 12, 10), pantsMat, 0.0065);
+    const hipCap = addOutlined(hip, new THREE.SphereGeometry(0.095, 12, 10), pantsMat, 0);
     hipCap.position.y = -0.01;
 
     addOutlined(
@@ -576,10 +588,13 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
     pelvis.rotation.set(0, 0, 0);
     torso.rotation.set(0, 0, 0);
     head.rotation.set(0, 0, 0);
-    armL.sh.rotation.set(0.08, 0, -0.18);
-    armL.el.rotation.set(-0.22, 0, 0);
-    armR.sh.rotation.set(0.08, 0, 0.18);
-    armR.el.rotation.set(-0.22, 0, 0);
+    // Natural relaxed arms-at-sides pose with inward palms (ZERO zombie palms-up default!)
+    armL.sh.rotation.set(0.06, 0, -0.14);
+    armL.el.rotation.set(-0.28, 0, 0);
+    armL.hand.rotation.set(0, Math.PI * 0.48, 0);
+    armR.sh.rotation.set(0.06, 0, 0.14);
+    armR.el.rotation.set(-0.28, 0, 0);
+    armR.hand.rotation.set(0, -Math.PI * 0.48, 0);
     legL.hip.rotation.set(0, 0, 0);
     legL.knee.rotation.set(0, 0, 0);
     legR.hip.rotation.set(0, 0, 0);
@@ -588,7 +603,7 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
     let velZ = 0;
 
     if (action === 'walk' || action === 'paceFire') {
-      const wc = computeWalkCycle(timeSec, 4.9, 0.44);
+      const wc = computeWalkCycle(timeSec, 4.9, 0.4);
       pelvis.position.y = 0.88 + wc.hipBobY;
       pelvis.rotation.set(0, wc.hipYawY, wc.hipSwayZ);
       torso.rotation.y = wc.torsoTwistY;
@@ -596,59 +611,111 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
       legL.knee.rotation.x = wc.leftKneeX;
       legR.hip.rotation.x = wc.rightLegX;
       legR.knee.rotation.x = wc.rightKneeX;
-      armL.sh.rotation.x = wc.leftArmX;
-      armR.sh.rotation.x = wc.rightArmX;
+      armL.sh.rotation.set(wc.leftArmX * 0.72, 0, -0.14);
+      armL.el.rotation.set(-0.42, 0, 0);
+      armR.sh.rotation.set(wc.rightArmX * 0.72, 0, 0.14);
+      armR.el.rotation.set(-0.42, 0, 0);
       velZ = 0.85;
     } else if (action === 'sit' || action === 'sitByFire') {
-      pelvis.position.y = 0.42;
-      torso.rotation.x = 0.12 + Math.sin(timeSec * 1.4) * 0.03;
-      legL.hip.rotation.x = -1.25; legL.knee.rotation.x = 1.3;
-      legR.hip.rotation.x = -1.25; legR.knee.rotation.x = 1.3;
-      armL.sh.rotation.x = -0.68; armR.sh.rotation.x = -0.68;
-      armL.el.rotation.x = -0.58; armR.el.rotation.x = -0.58;
+      // Grounded seated pose on mossy stone with forearms resting down toward knees
+      pelvis.position.y = 0.46;
+      torso.rotation.x = 0.16 + Math.sin(timeSec * 1.4) * 0.025;
+      head.rotation.x = -0.06 + Math.sin(timeSec * 0.9) * 0.04;
+      legL.hip.rotation.x = -1.32; legL.knee.rotation.x = 1.38;
+      legR.hip.rotation.x = -1.32; legR.knee.rotation.x = 1.38;
+      armL.sh.rotation.set(-0.46, 0.18, -0.16);
+      armL.el.rotation.set(-0.82, 0, 0);
+      armL.hand.rotation.set(0.32, Math.PI * 0.4, 0);
+      armR.sh.rotation.set(-0.46, -0.18, 0.16);
+      armR.el.rotation.set(-0.82, 0, 0);
+      armR.hand.rotation.set(0.32, -Math.PI * 0.4, 0);
     } else if (action === 'aim') {
-      torso.rotation.y = -0.22;
-      armR.sh.rotation.set(-1.32, 0.12, 0.1);
-      armR.el.rotation.set(-0.22, 0, 0);
-      armL.sh.rotation.set(-1.05, 0.35, -0.18);
-      armL.el.rotation.set(-0.62, 0, 0);
+      // Authentic bladed two-handed weapon firing stance (elbows bent, stock tucked, ZERO floating gun)
+      torso.rotation.y = -0.24;
+      head.rotation.y = 0.18;
+      armR.sh.rotation.set(-1.12, -0.12, 0.18);
+      armR.el.rotation.set(-0.52, 0, -0.12);
+      armR.hand.rotation.set(0.18, -0.12, 0);
+      armL.sh.rotation.set(-1.02, 0.56, -0.18);
+      armL.el.rotation.set(-0.68, 0, 0.08);
+      armL.hand.rotation.set(0.25, 0.55, 0);
+      legL.hip.rotation.x = -0.12;
+      legR.hip.rotation.x = 0.14;
+    } else if (action === 'guardWeapon') {
+      // Combat-ready grip stance holding spear, sword, or wooden copy rifle across chest/waist
+      torso.rotation.y = -0.18;
+      armR.sh.rotation.set(-0.58, -0.08, 0.22);
+      armR.el.rotation.set(-0.92, 0, 0);
+      armR.hand.rotation.set(0.0, 0.0, 0);
+      armL.sh.rotation.set(-0.42, 0.36, -0.2);
+      armL.el.rotation.set(-0.88, 0, 0);
+      legL.hip.rotation.x = -0.08;
+      legR.hip.rotation.x = 0.08;
     } else if (action === 'lungeStrike') {
       const l = Math.sin(Math.min(1, progress) * Math.PI);
-      torso.rotation.x = 0.28 * l;
-      torso.rotation.y = -0.35 + 0.7 * progress;
-      armR.sh.rotation.set(-1.55 + l * 0.5, 0, 0.22);
-      armR.el.rotation.set(-0.25, 0, 0);
-      legL.hip.rotation.x = -0.42 * l;
-      legR.hip.rotation.x = 0.36 * l;
-      velZ = 1.25 * l;
+      torso.rotation.x = 0.22 * l;
+      torso.rotation.y = -0.28 + 0.55 * progress;
+      armR.sh.rotation.set(-1.25 + l * 0.45, -0.1, 0.18);
+      armR.el.rotation.set(-0.42, 0, 0);
+      armR.hand.rotation.set(0, -0.15, 0);
+      armL.sh.rotation.set(-0.35, 0.18, -0.34);
+      armL.el.rotation.set(-0.78, 0, 0);
+      legL.hip.rotation.x = -0.36 * l;
+      legR.hip.rotation.x = 0.3 * l;
+      velZ = 1.2 * l;
     } else if (action === 'recoilBack') {
       const r = Math.sin(Math.min(1, progress) * Math.PI);
-      torso.rotation.x = -0.34 * r;
-      armL.sh.rotation.x = -0.9 * r;
-      armR.sh.rotation.x = -0.8 * r;
+      torso.rotation.x = -0.28 * r;
+      armL.sh.rotation.set(-0.58 * r, 0.25, -0.22);
+      armL.el.rotation.set(-1.12, 0, 0);
+      armR.sh.rotation.set(-0.52 * r, -0.25, 0.22);
+      armR.el.rotation.set(-1.08, 0, 0);
     } else if (action === 'smash') {
-      const s = Math.sin(progress * Math.PI * 2);
-      torso.rotation.x = 0.45 + s * 0.18;
-      armR.sh.rotation.set(-1.65 + Math.abs(s) * 0.85, 0, 0.12);
-      armL.sh.rotation.set(-1.55 + Math.abs(s) * 0.75, 0, -0.12);
+      // Dramatic overhead two-handed downward rock smash
+      const slam = Math.min(1, Math.max(0, progress));
+      const swing = slam < 0.42 ? -slam / 0.42 : 1.0 - (1.0 - (slam - 0.42) / 0.58) * 1.65;
+      torso.rotation.x = 0.25 + Math.max(0, swing) * 0.42;
+      armR.sh.rotation.set(-1.95 + Math.max(0, swing) * 1.25, 0, 0.16);
+      armR.el.rotation.set(-0.58, 0, 0);
+      armR.hand.rotation.set(0, 0, 0);
+      armL.sh.rotation.set(-1.82 + Math.max(0, swing) * 1.15, 0, -0.16);
+      armL.el.rotation.set(-0.62, 0, 0);
+      legL.hip.rotation.x = -0.35;
+      legL.knee.rotation.x = 0.45;
+      legR.hip.rotation.x = 0.22;
     } else if (action === 'handOverWater') {
-      torso.rotation.x = 0.22;
-      head.rotation.x = 0.28;
-      armL.sh.rotation.set(-0.98, 0.18, -0.15);
-      armR.sh.rotation.set(-0.98, -0.18, 0.15);
-      armL.el.rotation.x = -0.34 + Math.sin(timeSec * 3.1) * 0.08;
-      armR.el.rotation.x = -0.34 + Math.cos(timeSec * 2.8) * 0.08;
+      // Palms facing DOWN over the floating water square (elbows naturally bent, NEVER zombie arms!)
+      torso.rotation.x = 0.2;
+      head.rotation.x = 0.34;
+      armL.sh.rotation.set(-0.58, 0.26, -0.22);
+      armL.el.rotation.set(-0.92 + Math.sin(timeSec * 2.9) * 0.08, 0, 0);
+      armL.hand.rotation.set(0.62, Math.PI * 0.22, 0);
+      armR.sh.rotation.set(-0.58, -0.26, 0.22);
+      armR.el.rotation.set(-0.92 + Math.cos(timeSec * 2.6) * 0.08, 0, 0);
+      armR.hand.rotation.set(0.62, -Math.PI * 0.22, 0);
     } else if (action === 'flipSwitch') {
-      armR.sh.rotation.set(-1.02 + Math.sin(progress * Math.PI) * 0.25, 0, 0.12);
-      armR.el.rotation.x = -0.38;
+      armR.sh.rotation.set(-0.78 + Math.sin(progress * Math.PI) * 0.18, -0.08, 0.14);
+      armR.el.rotation.set(-0.78, 0, 0);
+      armR.hand.rotation.set(0.15, -0.18, 0);
+      armL.sh.rotation.set(-0.22, 0.1, -0.22);
+      armL.el.rotation.set(-0.62, 0, 0);
     } else if (action === 'sinkIntoSoil') {
       const d = Math.max(0, Math.min(1, progress));
       pelvis.position.y = 0.88 - d * 1.15;
       torso.rotation.x = -0.15 * d;
+      armL.sh.rotation.set(-0.18, 0, -0.28 - d * 0.2);
+      armR.sh.rotation.set(-0.18, 0, 0.28 + d * 0.2);
+      armL.el.rotation.set(-0.6, 0, 0);
+      armR.el.rotation.set(-0.6, 0, 0);
     } else if (action === 'ghostEcho') {
-      pelvis.position.y = 0.88 + Math.sin(timeSec * 2.2) * 0.05;
-      armR.sh.rotation.x = -0.25;
-      armL.sh.rotation.x = -0.25;
+      // Eerie slumped Silent Hill silhouette with drooping shoulders & bent elbows
+      pelvis.position.y = 0.88 + Math.sin(timeSec * 2.2) * 0.045;
+      torso.rotation.x = 0.12;
+      head.rotation.x = 0.2;
+      armR.sh.rotation.set(0.08, 0, 0.16);
+      armR.el.rotation.set(-0.34, 0, 0);
+      armL.sh.rotation.set(0.08, 0, -0.16);
+      armL.el.rotation.set(-0.34, 0, 0);
     } else {
       torso.rotation.x = Math.sin(timeSec * 1.8) * 0.025;
     }
@@ -674,8 +741,13 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
   };
 
   const attachWeapon = (weaponObj: THREE.Object3D): void => {
-    weaponMount.clear();
-    weaponMount.add(weaponObj);
+    rightHandSocket.clear();
+    rightHandSocket.add(weaponObj);
+  };
+
+  const attachLeftWeapon = (weaponObj: THREE.Object3D): void => {
+    leftHandSocket.clear();
+    leftHandSocket.add(weaponObj);
   };
 
   const setEnvironment = (env: Parameters<typeof updateCelEnvironment>[1]): void => {
@@ -685,8 +757,11 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
   return {
     group,
     weaponMount,
+    rightHandSocket,
+    leftHandSocket,
     triangleCount,
     attachWeapon,
+    attachLeftWeapon,
     setAction,
     setOpacity,
     setEnvironment,

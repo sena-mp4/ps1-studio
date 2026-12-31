@@ -33,9 +33,9 @@ function finalizeAlphaTex(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1): 
 export function createDryGrassCardTexture(mood: 'sepia' | 'storm' = 'sepia'): THREE.CanvasTexture {
   const { canvas, ctx } = makePixelCanvas(32, 32);
   ctx.clearRect(0, 0, 32, 32);
-  const dark = mood === 'storm' ? '#24302d' : '#414029';
-  const mid = mood === 'storm' ? '#36463f' : '#5e5a36';
-  const tip = mood === 'storm' ? '#51635a' : '#857d4b';
+  const dark = mood === 'storm' ? '#465446' : '#4f4e32';
+  const mid = mood === 'storm' ? '#60705b' : '#706b42';
+  const tip = mood === 'storm' ? '#7c8b70' : '#948b58';
 
   const blades: Array<{ x: number; h: number; lean: number }> = [
     { x: 4, h: 17, lean: -2 },

@@ -168,11 +168,11 @@ export function createPixelRainSheet(
 ): PixelRainController {
   const group = new THREE.Group();
   const rng = makeRng(709);
-  const geo = new THREE.BoxGeometry(0.011, 0.3, 0.011);
+  const geo = new THREE.BoxGeometry(0.0045, 0.34, 0.0045);
   const mat = new THREE.MeshBasicMaterial({
-    color: 0xaec8e8,
+    color: 0xc2ccd4,
     transparent: true,
-    opacity: 0.38,
+    opacity: 0.22,
     depthWrite: false,
   });
 
@@ -641,13 +641,14 @@ export function createFloatingWaterMirror(size = 1.6): FloatingWaterController {
     flowers.push({ root, slot });
   }
 
+  // Slightly narrower floating-lotus & bee templates so floating water reads gracefully
   const setTemplates = (templates: { flower?: THREE.Object3D; bee?: THREE.Object3D }): void => {
     if (templates.flower) {
       for (let i = 0; i < flowers.length; i++) {
         const f = flowers[i]!;
         f.slot.clear();
         const clone = templates.flower.clone(true);
-        clone.scale.setScalar(0.58 + (i % 2) * 0.16);
+        clone.scale.setScalar(0.38 + (i % 2) * 0.1);
         f.slot.add(clone);
       }
     }
@@ -655,7 +656,7 @@ export function createFloatingWaterMirror(size = 1.6): FloatingWaterController {
       for (const b of bees) {
         b.bodySlot.clear();
         const clone = templates.bee.clone(true);
-        clone.scale.setScalar(0.52);
+        clone.scale.setScalar(0.38);
         b.bodySlot.add(clone);
       }
     }
@@ -969,18 +970,18 @@ export function createDiagonalRainStreaks(
   count = 190,
   area = 10.5,
   height = 7.5,
-  color: THREE.ColorRepresentation = 0xa9c8e6,
+  color: THREE.ColorRepresentation = 0xb8c4cc,
 ): { group: THREE.Group; update: (t: number) => void; dispose: () => void } {
   const rng = makeRng(2029);
   const group = new THREE.Group();
-  const geo = new THREE.PlaneGeometry(0.016, 0.58);
+  const geo = new THREE.PlaneGeometry(0.006, 0.56);
   const mat = new THREE.MeshBasicMaterial({
     color,
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.25,
     side: THREE.DoubleSide,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
   });
 
   const inst = new THREE.InstancedMesh(geo, mat, count);

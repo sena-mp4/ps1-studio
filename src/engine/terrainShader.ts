@@ -155,13 +155,14 @@ void main() {
     col = mix(col, refl, puddleMask * (0.55 + uWetness * 0.35));
   }
 
-  // Local warm campfire / amber trailer window bounce across mud
+  // Local warm campfire / amber trailer window bounce (tightly localized — preserves RE4 olive fog!)
   if (uWarmLightIntensity > 0.001) {
     vec3 toWarm = uWarmLightPos - vWorldPos;
     float d = length(toWarm);
-    float atten = 1.0 / (1.0 + d * d * 0.24);
-    float specBoost = 1.0 + puddleMask * 1.4;
-    col += uWarmLightColor * (uWarmLightIntensity * atten * 0.38 * specBoost);
+    float falloff = smoothstep(3.8, 0.0, d);
+    float atten = (falloff * falloff) / (1.0 + d * d * 1.15);
+    float specBoost = 1.0 + puddleMask * 0.85;
+    col += uWarmLightColor * (uWarmLightIntensity * atten * 0.34 * specBoost);
   }
 
   // Exponential squared fog

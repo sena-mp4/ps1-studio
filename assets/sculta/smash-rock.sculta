@@ -1,0 +1,9 @@
+# Studio v3.1 solid jagged granite smashing stone gripped in prisoner hand (Beat 7)
+_a = icosphere(0.115, subdiv=1) | scale(1.06, 0.88, 0.78)
+_b = icosphere(0.09, subdiv=1) | scale(1.15, 0.76, 0.82) | rot(28, 18, 42) | move(0.042, 0.015, 0.01)
+_c = icosphere(0.078, subdiv=1) | scale(0.95, 1.05, 0.75) | rot(-20, 34, 16) | move(-0.04, -0.02, 0.02)
+
+smash_rock = _a
+  | add(_b)
+  | add(_c)
+  | mat("jagged_granite", color=(0.45, 0.46, 0.43), roughness=0.96)
