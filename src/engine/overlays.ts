@@ -104,8 +104,11 @@ export class NarrativeOverlays {
     // Title card overlay (visible across title beat, fades out neatly near end)
     if (state.overlay === 'title') {
       const subText = 'O INVERNO TEM UM PREÇO';
-      const typedLen = Math.floor(Math.min(1, state.beatProgress / 0.62) * subText.length);
-      this.titleSub.textContent = subText.slice(0, typedLen) + (state.beatProgress < 0.72 && Math.floor(state.timeSec * 4) % 2 === 0 ? '_' : '');
+      const typedLen = Math.max(
+        state.beatProgress < 0.03 ? subText.length : 0,
+        Math.floor(Math.min(1, state.beatProgress / 0.62) * subText.length),
+      );
+      this.titleSub.textContent = subText.slice(0, typedLen);
       const fadeOut = state.beatProgress > 0.85 ? (1 - state.beatProgress) / 0.15 : 1;
       this.titleBox.style.display = 'flex';
       this.titleBox.style.opacity = Math.max(0, Math.min(1, fadeOut)).toFixed(2);

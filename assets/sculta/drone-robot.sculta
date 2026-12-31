@@ -1,30 +1,37 @@
-# Industrial tracked bomb-disposal drone robot with camera mast & twin front barrels
-_track_l = extrude2d([(-0.38, 0.0), (0.38, 0.0), (0.44, 0.08), (0.38, 0.19), (-0.38, 0.19), (-0.44, 0.08)], -0.34, -0.20, plane="yz")
-_track_r = extrude2d([(-0.38, 0.0), (0.38, 0.0), (0.44, 0.08), (0.38, 0.19), (-0.38, 0.19), (-0.44, 0.08)], 0.20, 0.34, plane="yz")
-_chassis = box(0.46, 0.68, 0.22, at=(0.0, 0.0, 0.20)) | bevel("top_rim", 0.025, segs=1)
-_deck = box(0.36, 0.42, 0.10, at=(0.0, -0.04, 0.35))
-_mast = box(0.065, 0.065, 0.42, at=(0.0, 0.04, 0.58))
-_cam_head = box(0.18, 0.22, 0.12, at=(0.0, 0.08, 0.80)) | bevel("all", 0.015, segs=1)
-_lens = cyl(0.045, 0.08, z0=0.0, segs=8) | rot(-90, 0, 0) | move(0.0, 0.18, 0.80)
-_gun_l = cyl(0.022, 0.42, z0=0.0, segs=6) | rot(-90, 0, 0) | move(-0.14, 0.26, 0.28)
-_gun_r = cyl(0.022, 0.42, z0=0.0, segs=6) | rot(-90, 0, 0) | move(0.14, 0.26, 0.28)
-_ant = cyl(0.012, 0.46, z0=0.38, segs=6) | move(-0.15, -0.22, 0.0)
+# High-craft Studio v3.0 industrial tracked EOD drone robot with road wheels & optics mast
+_track_l = extrude2d([(-0.38, 0.0), (0.38, 0.0), (0.45, 0.085), (0.38, 0.195), (-0.38, 0.195), (-0.45, 0.085)], -0.34, -0.20, plane="yz") | bevel("all", 0.018, segs=2)
+_track_r = extrude2d([(-0.38, 0.0), (0.38, 0.0), (0.45, 0.085), (0.38, 0.195), (-0.38, 0.195), (-0.45, 0.085)], 0.20, 0.34, plane="yz") | bevel("all", 0.018, segs=2)
+
+_wheel_l1 = cyl(0.068, 0.15, z0=-0.075, segs=16) | rot(0, 90, 0) | move(-0.27, -0.24, 0.095)
+_wheel_l2 = cyl(0.068, 0.15, z0=-0.075, segs=16) | rot(0, 90, 0) | move(-0.27, 0.0, 0.095)
+_wheel_l3 = cyl(0.068, 0.15, z0=-0.075, segs=16) | rot(0, 90, 0) | move(-0.27, 0.24, 0.095)
+_wheel_r1 = cyl(0.068, 0.15, z0=-0.075, segs=16) | rot(0, 90, 0) | move(0.27, -0.24, 0.095)
+_wheel_r2 = cyl(0.068, 0.15, z0=-0.075, segs=16) | rot(0, 90, 0) | move(0.27, 0.0, 0.095)
+_wheel_r3 = cyl(0.068, 0.15, z0=-0.075, segs=16) | rot(0, 90, 0) | move(0.27, 0.24, 0.095)
+
+_chassis = box(0.46, 0.68, 0.22, at=(0.0, 0.0, 0.20)) | bevel("all", 0.03, segs=2)
+_deck = box(0.36, 0.44, 0.11, at=(0.0, -0.04, 0.35)) | bevel("top_rim", 0.02, segs=2)
+_mast = box(0.068, 0.068, 0.44, at=(0.0, 0.04, 0.58)) | bevel("all", 0.01, segs=1)
+_cam_head = box(0.20, 0.24, 0.13, at=(0.0, 0.08, 0.81)) | bevel("all", 0.02, segs=2)
+_lens = cyl(0.048, 0.09, z0=0.0, segs=18) | rot(-90, 0, 0) | move(0.0, 0.18, 0.81)
+_gun_l = cyl(0.023, 0.44, z0=0.0, segs=16) | rot(-90, 0, 0) | move(-0.14, 0.26, 0.28)
+_gun_r = cyl(0.023, 0.44, z0=0.0, segs=16) | rot(-90, 0, 0) | move(0.14, 0.26, 0.28)
+_ant = cyl(0.012, 0.48, z0=0.38, segs=12) | move(-0.15, -0.22, 0.0)
 
 tracks = _track_l
   | add(_track_r)
-  | flat()
-  | mat("rubber_track", color=(0.12, 0.12, 0.13), roughness=0.92)
+  | add(_wheel_l1) | add(_wheel_l2) | add(_wheel_l3)
+  | add(_wheel_r1) | add(_wheel_r2) | add(_wheel_r3)
+  | mat("rubber_track", color=(0.12, 0.12, 0.13), roughness=0.9)
 
 hull = _chassis
   | add(_deck)
   | add(_mast)
   | add(_cam_head)
-  | flat()
-  | mat("drab_steel", color=(0.36, 0.39, 0.35), metallic=0.65, roughness=0.58)
+  | mat("drab_steel", color=(0.36, 0.40, 0.36), metallic=0.68, roughness=0.52)
 
 optics = _lens
   | add(_gun_l)
   | add(_gun_r)
   | add(_ant)
-  | flat()
-  | mat("dark_metal", color=(0.20, 0.22, 0.24), metallic=0.85, roughness=0.38)
+  | mat("dark_metal", color=(0.20, 0.22, 0.25), metallic=0.88, roughness=0.34)

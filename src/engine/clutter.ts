@@ -199,14 +199,39 @@ export function buildEnvironmentClutter(options: {
   const rng = createSeededRng(seed);
   const puddlePositions: Array<[number, number, number]> = [];
 
-  // 1) Alpha-masked crossed dry grass tufts (Poisson-disk distributed)
+  const applyValueVariation = (
+    inst: THREE.InstancedMesh,
+    count: number,
+    baseHex: number,
+    lumVar = 0.14,
+    hueShift = 0.03,
+  ): void => {
+    const col = new THREE.Color();
+    const base = new THREE.Color(baseHex);
+    const hsl = { h: 0, s: 0, l: 0 };
+    base.getHSL(hsl);
+    for (let i = 0; i < count; i++) {
+      const dh = (rng() - 0.5) * 2 * hueShift;
+      const dl = (rng() - 0.5) * 2 * lumVar;
+      const ds = (rng() - 0.5) * 0.08;
+      col.setHSL(
+        (hsl.h + dh + 1) % 1,
+        Math.max(0.02, Math.min(0.95, hsl.s + ds)),
+        Math.max(0.12, Math.min(0.96, hsl.l + dl)),
+      );
+      inst.setColorAt(i, col);
+    }
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  };
+
+  // 1) Alpha-masked crossed dry grass tufts (Poisson-disk + color value variation)
   const grassTex = track(createDryGrassCardTexture(mood));
   const grassMat = track(
     createPs1Material({
       map: grassTex,
       alphaTest: 0.5,
       side: THREE.DoubleSide,
-      color: mood === 'storm' ? 0x99aaa4 : 0xd6d2b6,
+      color: 0xffffff,
     }),
   );
   const grassPlaneA = track(new THREE.PlaneGeometry(0.46, 0.44));
@@ -216,9 +241,9 @@ export function buildEnvironmentClutter(options: {
   const grassPts = samplePoissonDisk({
     width: 15,
     depth: 15,
-    minDist: 0.62,
+    minDist: 0.58,
     seed: seed + 11,
-    maxSamples: 130,
+    maxSamples: 148,
     centerZ: -1.6,
     exclusionZones,
   });
@@ -240,17 +265,20 @@ export function buildEnvironmentClutter(options: {
     }
     instA.instanceMatrix.needsUpdate = true;
     instB.instanceMatrix.needsUpdate = true;
+    const baseGrassHex = mood === 'storm' ? 0x99aaa4 : 0xd6d2b6;
+    applyValueVariation(instA, grassPts.length, baseGrassHex, 0.14, 0.035);
+    applyValueVariation(instB, grassPts.length, baseGrassHex, 0.14, 0.035);
     group.add(instA, instB);
   }
 
-  // 2) Jagged mossy stones & pebbles
-  const rockGeo = track(new THREE.DodecahedronGeometry(0.18, 0));
+  // 2) Jagged mossy stones & pebbles with value variation
+  const rockGeo = track(new THREE.DodecahedronGeometry(0.18, 1));
   const rockPts = samplePoissonDisk({
     width: 14,
     depth: 14,
-    minDist: 1.05,
+    minDist: 1.0,
     seed: seed + 37,
-    maxSamples: 56,
+    maxSamples: 64,
     centerZ: -1.8,
     exclusionZones,
   });
@@ -272,11 +300,12 @@ export function buildEnvironmentClutter(options: {
       rocks.setMatrixAt(i, dummy.matrix);
     }
     rocks.instanceMatrix.needsUpdate = true;
+    applyValueVariation(rocks, rockPts.length, mood === 'storm' ? 0xaab4be : 0xc4bfa8, 0.13, 0.02);
     group.add(rocks);
   }
 
-  // 3) Fallen gnarled logs & roots
-  const logGeo = track(new THREE.CylinderGeometry(0.055, 0.088, 1.08, 6));
+  // 3) Fallen gnarled logs & roots with value variation
+  const logGeo = track(new THREE.CylinderGeometry(0.055, 0.088, 1.08, 9));
   logGeo.rotateZ(Math.PI * 0.5);
   const logPts = samplePoissonDisk({
     width: 12.5,
@@ -301,6 +330,7 @@ export function buildEnvironmentClutter(options: {
       logs.setMatrixAt(i, dummy.matrix);
     }
     logs.instanceMatrix.needsUpdate = true;
+    applyValueVariation(logs, logPts.length, 0xb8ad9c, 0.12, 0.025);
     group.add(logs);
   }
 

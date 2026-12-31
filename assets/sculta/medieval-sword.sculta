@@ -1,28 +1,28 @@
-# Medieval beveled broadsword (Y = blade forward, Z = edge height, grip near origin)
-_pom = cyl(0.036, 0.04, z0=0.0, segs=6) | rot(90, 0, 0) | move(0.0, -0.14, 0.0)
-_grip = cyl(0.022, 0.20, z0=0.0, segs=6) | rot(-90, 0, 0) | move(0.0, -0.15, 0.0)
-_guard_bar = box(0.042, 0.044, 0.28, at=(0.0, 0.045, 0.0)) | bevel("all", 0.008, segs=1)
-_guard_l = cone(0.028, 0.0, 0.045, segs=4) | move(0.0, 0.045, 0.135)
-_guard_r = cone(0.028, 0.0, 0.045, segs=4) | rot(180, 0, 0) | move(0.0, 0.045, -0.135)
+# High-craft Studio v3.0 medieval broadsword (fuller groove, smooth bevels, faceted pommel)
+_pom = icosphere(0.044, subdiv=2) | scale(1.0, 0.72, 1.0) | move(0.0, -0.155, 0.0)
+_grip = cyl(0.024, 0.20, z0=0.0, segs=18) | rot(-90, 0, 0) | move(0.0, -0.15, 0.0)
+_wrap1 = cyl(0.027, 0.014, z0=0.0, segs=16) | rot(-90, 0, 0) | move(0.0, -0.10, 0.0)
+_wrap2 = cyl(0.027, 0.014, z0=0.0, segs=16) | rot(-90, 0, 0) | move(0.0, -0.04, 0.0)
+_guard_bar = box(0.046, 0.048, 0.30, at=(0.0, 0.048, 0.0)) | bevel("all", 0.011, segs=2)
+_guard_l = cone(0.032, 0.0, 0.055, segs=12) | move(0.0, 0.048, 0.145)
+_guard_r = cone(0.032, 0.0, 0.055, segs=12) | rot(180, 0, 0) | move(0.0, 0.048, -0.145)
 
-# Tapered diamond cross-section broadsword blade via extrude + bevel
-_blade_body = extrude2d([(0.055, -0.044), (0.80, -0.032), (0.97, 0.0), (0.80, 0.032), (0.055, 0.044)], -0.015, 0.015, plane="yz") | bevel("all", 0.007, segs=1)
-_fuller_l = box(0.008, 0.56, 0.022, at=(0.016, 0.36, 0.0))
-_fuller_r = box(0.008, 0.56, 0.022, at=(-0.016, 0.36, 0.0))
+_blade_body = extrude2d([(0.055, -0.048), (0.82, -0.032), (1.02, 0.0), (0.82, 0.032), (0.055, 0.048)], -0.017, 0.017, plane="yz") | bevel("all", 0.009, segs=2)
+_fuller_l = box(0.01, 0.58, 0.022, at=(0.016, 0.36, 0.0))
+_fuller_r = box(0.01, 0.58, 0.022, at=(-0.016, 0.36, 0.0))
 
-hilt = _pom
-  | add(_grip)
-  | flat()
-  | mat("leather_grip", color=(0.24, 0.15, 0.10), roughness=0.88)
+hilt = _grip
+  | add(_wrap1)
+  | add(_wrap2)
+  | mat("leather_grip", color=(0.24, 0.15, 0.10), roughness=0.84)
 
-guard = _guard_bar
+guard = _pom
+  | add(_guard_bar)
   | add(_guard_l)
   | add(_guard_r)
-  | flat()
-  | mat("iron_guard", color=(0.38, 0.36, 0.34), metallic=0.85, roughness=0.45)
+  | mat("iron_guard", color=(0.40, 0.38, 0.35), metallic=0.86, roughness=0.38)
 
 blade = _blade_body
   | cut(_fuller_l)
   | cut(_fuller_r)
-  | flat()
-  | mat("steel_blade", color=(0.66, 0.69, 0.72), metallic=0.9, roughness=0.32)
+  | mat("steel_blade", color=(0.70, 0.74, 0.78), metallic=0.92, roughness=0.26)

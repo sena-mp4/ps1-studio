@@ -65,8 +65,8 @@ export function clampCalloutPosition(
   viewWidth: number,
   viewHeight: number,
 ): { x: number; y: number } {
-  const minX = viewWidth * 0.14;
-  const maxX = viewWidth * 0.86;
+  const minX = viewWidth * 0.26;
+  const maxX = viewWidth * 0.74;
   const minY = viewHeight * 0.14;
   const maxY = viewHeight * 0.76;
   return {

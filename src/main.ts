@@ -18,8 +18,14 @@ export interface EpisodeSceneController {
   readonly camera: THREE.PerspectiveCamera;
   /** Optional promise awaited before signaling __PS1_STUDIO_READY__ (e.g. GLTF loading). */
   readonly ready?: Promise<void>;
-  /** Optional per-frame color grade & glitch feedback for Light CRT post pass. */
-  getPostEffects?: (state: TimelineFrameState) => { grade?: ColorGradePreset; glitch?: number };
+  /** Optional pre-render hook (e.g. updating low-res Planar Reflection targets). */
+  preRender?: (renderer: THREE.WebGLRenderer, timeSec: number) => void;
+  /** Optional per-frame color grade, bloom & glitch feedback for Light CRT post pass. */
+  getPostEffects?: (state: TimelineFrameState) => {
+    grade?: ColorGradePreset;
+    glitch?: number;
+    bloomIntensity?: number;
+  };
   update(state: TimelineFrameState): ProjectedCallout[];
   dispose(): void;
 }
@@ -128,6 +134,12 @@ async function boot(): Promise<void> {
       const fx = episodeScene.getPostEffects(state);
       ps1.setColorGrade(fx.grade ?? 'neutral');
       ps1.setGlitch(fx.glitch ?? 0, currentTime);
+      if (fx.bloomIntensity !== undefined) {
+        ps1.setBloom(fx.bloomIntensity);
+      }
+    }
+    if (episodeScene.preRender) {
+      episodeScene.preRender(ps1.renderer, currentTime);
     }
     ps1.render(episodeScene.scene, episodeScene.camera);
     captions.update(state.captionChunk, state.activeWord, state.isGoldCaption);

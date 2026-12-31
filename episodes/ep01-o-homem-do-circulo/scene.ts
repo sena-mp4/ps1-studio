@@ -20,8 +20,11 @@ import {
 } from '../../src/engine/clutter.ts';
 import {
   createBarrierGridCylinder,
+  createBranchingLightning,
   createCampfireFx,
   createCrowFlock,
+  createDiagonalRainStreaks,
+  createDriftingGritParticles,
   createDriftingMotes,
   createFloatingWaterMirror,
   createMonumentalYearSprite,
@@ -30,6 +33,13 @@ import {
   createPuddleRipples,
   createVolumetricShaft,
 } from '../../src/engine/pixelFx.ts';
+import {
+  applyBuoyancy,
+  applySemiRagdoll,
+  createVerletRopeMesh,
+} from '../../src/engine/physicsSim.ts';
+import { createPlanarReflectionSurface } from '../../src/engine/planarReflection.ts';
+import { evaluateSoftBodySquash, type RagdollPartSpec } from '../../src/core/physics.ts';
 import {
   attachInkOutline,
   createPs1CelMaterial,
@@ -86,8 +96,10 @@ function buildTwelveStoneLegs(
   track: <T extends { dispose: () => void }>(item: T) => T,
 ): Array<{ hip: THREE.Group; knee: THREE.Group; phase: number; side: number }> {
   const legs: Array<{ hip: THREE.Group; knee: THREE.Group; phase: number; side: number }> = [];
-  const upperGeo = track(new THREE.BoxGeometry(0.11, 0.88, 0.11));
-  const lowerGeo = track(new THREE.BoxGeometry(0.075, 1.02, 0.075));
+  // Sculpted deer-like stone legs (12 articulated limbs)
+  const upperGeo = track(new THREE.CylinderGeometry(0.052, 0.068, 0.88, 10));
+  const lowerGeo = track(new THREE.CylinderGeometry(0.032, 0.052, 1.02, 10));
+  const hoofGeo = track(new THREE.CylinderGeometry(0.044, 0.056, 0.08, 8));
 
   for (let i = 0; i < 6; i++) {
     for (const side of [-1, 1]) {
@@ -99,7 +111,7 @@ function buildTwelveStoneLegs(
       upper.position.set(side * 0.24, 0.22, 0);
       upper.rotation.z = side * -0.95;
       upper.castShadow = true;
-      const uo = attachInkOutline(upper, 0.011, [135, 240], 0x0a090d);
+      const uo = attachInkOutline(upper, 0.009, [180, 320], 0x0a090d);
       track(uo.material);
       hip.add(upper);
 
@@ -111,9 +123,13 @@ function buildTwelveStoneLegs(
       lower.position.set(side * 0.18, -0.5, 0);
       lower.rotation.z = side * 0.34;
       lower.castShadow = true;
-      const lo = attachInkOutline(lower, 0.01, [135, 240], 0x0a090d);
+      const lo = attachInkOutline(lower, 0.0085, [180, 320], 0x0a090d);
       track(lo.material);
       knee.add(lower);
+
+      const hoof = new THREE.Mesh(hoofGeo, mat);
+      hoof.position.set(side * 0.34, -0.98, 0);
+      knee.add(hoof);
 
       legs.push({ hip, knee, phase: i * 0.85 + (side < 0 ? Math.PI : 0), side });
     }
@@ -246,8 +262,8 @@ const BEAT_SUBSHOTS: Record<string, CameraSubShot[]> = {
       mode: 'snap-zoom',
       from: 0.52,
       to: 0.82,
-      start: { pos: [0.85, 1.28, 1.55], look: [0.42, 1.02, -0.35], fov: 48 },
-      end: { pos: [0.68, 1.24, 1.12], look: [0.44, 1.04, -0.35], fov: 40 },
+      start: { pos: [-0.28, 1.38, 3.65], look: [-0.02, 1.02, -0.25], fov: 49 },
+      end: { pos: [-0.14, 1.34, 3.05], look: [0.06, 1.04, -0.25], fov: 44 },
       impacts: [{ at: 0.65, duration: 0.14, amp: 0.08 }],
       sway: 0.016,
     },
@@ -387,9 +403,9 @@ const BEAT_SUBSHOTS: Record<string, CameraSubShot[]> = {
       mode: 'prop-pov',
       from: 0.66,
       to: 1.0,
-      start: { pos: [0.58, 1.06, 0.22], look: [0.0, 1.08, -1.25], fov: 56, rollRad: 0.04 },
-      end: { pos: [-0.25, 1.18, 0.45], look: [0.0, 1.12, -1.18], fov: 50, rollRad: -0.03 },
-      sway: 0.016,
+      start: { pos: [0.62, 1.28, 0.85], look: [0.0, 1.02, -1.1], fov: 54, rollRad: 0.03 },
+      end: { pos: [-0.35, 1.32, 1.05], look: [0.0, 1.04, -1.12], fov: 48, rollRad: -0.02 },
+      sway: 0.014,
     },
   ],
   b09_echoes: [
@@ -424,7 +440,7 @@ const BEAT_SUBSHOTS: Record<string, CameraSubShot[]> = {
       from: 0,
       to: 0.78,
       start: { pos: [0.0, 1.75, 3.6], look: [0.0, 1.35, -2.4], fov: 50 },
-      end: { pos: [0.28, 0.32, 0.56], look: [0.0, 0.18, -0.18], fov: 44, rollRad: -0.06 },
+      end: { pos: [0.46, 0.56, 0.92], look: [0.0, 0.22, -0.18], fov: 44, rollRad: -0.04 },
       sway: 0.012,
     },
     {
@@ -660,9 +676,9 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
     stoneMat,
     seed: 107,
     exclusionZones: [
-      { kind: 'circle', x: 0.0, z: 0.25, radius: 1.25 }, // Presenter intro clearing
-      { kind: 'circle', x: 0.0, z: -2.1, radius: 1.75 }, // Central cask/campfire/duel
-      { kind: 'rect', minX: -1.1, maxX: 1.1, minZ: -0.25, maxZ: 3.6 }, // Camera corridor
+      { kind: 'circle', x: 0.0, z: 0.25, radius: 1.95 }, // Presenter intro clearing (no fallen logs at ankles!)
+      { kind: 'circle', x: 0.0, z: -2.1, radius: 1.85 }, // Central cask/campfire/duel
+      { kind: 'rect', minX: -1.3, maxX: 1.3, minZ: -0.45, maxZ: 3.8 }, // Camera corridor
     ],
   });
   forestRoot.add(forestClutter.group);
@@ -716,8 +732,32 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
 
   const crows = createCrowFlock(2);
   forestRoot.add(crows.group);
-  const forestMotes = createDriftingMotes(72, 0xd8d2b8);
+  const forestMotes = createDriftingMotes(84, 0xd8d2b8);
   forestRoot.add(forestMotes.points);
+  const forestGrit = createDriftingGritParticles(96, 0xbdb193, 3041);
+  forestRoot.add(forestGrit.points);
+
+  // Swaying Verlet ritual cords hanging between background menhirs
+  const cordMat = trackCel(createPs1CelMaterial({ color: 0x3b2c1d, shadowColor: 0x1a120b, edgeWear: 0.1 }));
+  const ritualCordA = createVerletRopeMesh(
+    { nodes: 10, segmentLength: 0.36, gravity: -8.5, damping: 0.92, groundY: 0.25 },
+    0.018,
+    cordMat,
+    () => [-3.1, 2.05, -5.2],
+    () => [0.2, 2.15, -6.5],
+    (t, i) => [Math.sin(t * 2.1 + i * 0.5) * 2.8, 0, Math.cos(t * 1.6 + i * 0.4) * 2.2],
+    'ritual_cord_a',
+  );
+  const ritualCordB = createVerletRopeMesh(
+    { nodes: 10, segmentLength: 0.35, gravity: -8.5, damping: 0.92, groundY: 0.25 },
+    0.018,
+    cordMat,
+    () => [0.2, 2.15, -6.5],
+    () => [3.2, 1.95, -5.1],
+    (t, i) => [Math.cos(t * 1.9 + i * 0.45) * 2.6, 0, Math.sin(t * 1.5 + i * 0.5) * 2.1],
+    'ritual_cord_b',
+  );
+  forestRoot.add(ritualCordA.line, ritualCordB.line);
 
   const yearSpriteOld = createMonumentalYearSprite('2500 a.C.', '#d7d1ba', 0.34);
   yearSpriteOld.sprite.position.set(0, 3.3, -9.0);
@@ -938,6 +978,37 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
 
   const rain = createPixelRainSheet(170, 9.5, 7.5, 9.5);
   stormRoot.add(rain.group);
+  const diagRain = createDiagonalRainStreaks(210, 10.5, 7.5, 0xa8c8ea);
+  stormRoot.add(diagRain.group);
+  const stormGrit = createDriftingGritParticles(90, 0x8ea0b2, 5113);
+  stormRoot.add(stormGrit.points);
+
+  // 3D branching lightning bolts in storm sky (blazing emissive bloom!)
+  const boltA = createBranchingLightning([-1.9, 6.2, -7.2], 701);
+  const boltB = createBranchingLightning([2.2, 6.6, -7.8], 809);
+  stormRoot.add(boltA.group, boltB.group);
+
+  // Swaying Verlet overhead trailer power cables whipping in storm wind
+  const cableMat = track(new THREE.MeshBasicMaterial({ color: 0x16191e }));
+  const trailerCableA = createVerletRopeMesh(
+    { nodes: 12, segmentLength: 0.34, gravity: -9.2, damping: 0.91, groundY: 0.4 },
+    0.02,
+    cableMat,
+    () => [-0.65, 1.86, -1.65],
+    () => [2.65, 2.35, -3.45],
+    (t, i) => [Math.sin(t * 4.2 + i * 0.5) * 6.5, Math.cos(t * 3.1) * 1.2, Math.cos(t * 3.6 + i * 0.4) * 5.2],
+    'trailer_power_cable_a',
+  );
+  const trailerCableB = createVerletRopeMesh(
+    { nodes: 10, segmentLength: 0.32, gravity: -9.2, damping: 0.91, groundY: 0.4 },
+    0.016,
+    cableMat,
+    () => [-0.65, 1.82, -2.85],
+    () => [2.15, 2.15, -4.65],
+    (t, i) => [Math.cos(t * 3.8 + i * 0.6) * 5.8, 0, Math.sin(t * 4.1 + i * 0.5) * 4.8],
+    'trailer_power_cable_b',
+  );
+  stormRoot.add(trailerCableA.line, trailerCableB.line);
 
   // 12-legged stone-and-branch spider robot construct
   const constructGroup = new THREE.Group();
@@ -948,11 +1019,85 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
   const spiderLegs = buildTwelveStoneLegs(spiderStoneMat, track);
   for (const leg of spiderLegs) constructGroup.add(leg.hip);
 
-  // Floating flow-map water mirror with Sculta lotus flowers & alpha-winged bees
+  // Deterministic semi-ragdoll collapse specs for Beat 9!
+  const spiderRagdollSpec: RagdollPartSpec = {
+    id: 'spider_torso',
+    initialPos: [0.65, 0.92, -2.2],
+    initialRot: [0, -0.52, 0],
+    impulse: [0.45, 0.85, 0.35],
+    spin: [1.6, 0.8, -1.9],
+    restRot: [0.35, -0.68, -0.48],
+    restRadius: 0.32,
+    seed: 19,
+  };
+  const legRagdollSpecs: RagdollPartSpec[] = spiderLegs.map((leg, idx) => ({
+    id: `leg_${idx}`,
+    initialPos: [leg.side * 0.56, 0.05, -0.45 + Math.floor(idx / 2) * 0.18],
+    initialRot: [0, 0, 0],
+    impulse: [leg.side * (0.4 + (idx % 3) * 0.18), 0.3, (idx % 2 === 0 ? 1 : -1) * 0.25],
+    spin: [leg.side * 1.4, 0.5, leg.side * 2.2],
+    restRot: [0.22 * (idx % 2 === 0 ? 1 : -1), 0, leg.side * 1.15],
+    restRadius: -0.22,
+    seed: 41 + idx * 7,
+  }));
+
+  // Floating flow-map water mirror + REAL Planar Reflection surface + buoyant lotus flowers!
   const floatingWater = createFloatingWaterMirror(1.58);
   floatingWater.group.position.set(0.0, 0.92, -0.78);
   floatingWater.group.visible = false;
   stormRoot.add(floatingWater.group);
+
+  const waterReflector = createPlanarReflectionSurface({
+    planeY: 0.935,
+    width: 1.54,
+    height: 1.54,
+    rtWidth: 180,
+    rtHeight: 320,
+    tintColor: 0x1e4a6e,
+    waveStrength: 0.014,
+    reflectivity: 0.72,
+    opacity: 0.92,
+    fogColor: 0x161f2b,
+    fogDensity: 0.055,
+    ignore: [floatingWater.group],
+  });
+  waterReflector.mesh.position.set(0.0, 0.935, -0.78);
+  waterReflector.mesh.visible = false;
+  stormRoot.add(waterReflector.mesh);
+
+  // Planar-reflective storm mud puddle right in front of the trailer & spider!
+  const puddleReflector = createPlanarReflectionSurface({
+    planeY: 0.02,
+    width: 4.8,
+    height: 4.2,
+    rtWidth: 180,
+    rtHeight: 320,
+    tintColor: 0x1a2838,
+    waveStrength: 0.018,
+    reflectivity: 0.52,
+    opacity: 0.62,
+    fogColor: 0x161f2b,
+    fogDensity: 0.07,
+  });
+  puddleReflector.mesh.position.set(0.45, 0.018, -1.35);
+  puddleReflector.mesh.visible = true;
+  stormRoot.add(puddleReflector.mesh);
+
+  // Buoyant lotus flowers floating authentically on top of the planar-reflective water mirror
+  const buoyantLotuses: Array<{ group: THREE.Group; ox: number; oz: number }> = [];
+  const lotusOffsets: Array<[number, number]> = [
+    [-0.36, -0.24],
+    [0.28, -0.32],
+    [0.08, 0.28],
+    [-0.24, 0.34],
+  ];
+  for (const [ox, oz] of lotusOffsets) {
+    const holder = new THREE.Group();
+    holder.position.set(ox, 0.96, -0.78 + oz);
+    holder.visible = false;
+    stormRoot.add(holder);
+    buoyantLotuses.push({ group: holder, ox, oz });
+  }
 
   const engineer = createPs1Npc('engineer');
   engineer.group.position.set(-0.65, 0, -0.65);
@@ -1076,20 +1221,25 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
       spiderGltf.scene.scale.setScalar(1.18);
       spiderBodyGroup.add(spiderGltf.scene);
 
-      // Lotus flowers & stylized bees for floating water mirror
+      // Lotus flowers & stylized bees for floating water mirror (plus buoyant lotus clones!)
       const lotusMat = trackCel(
         createPs1CelMaterial({
           color: 0xe87b9a,
           shadowColor: 0x8a3b58,
           sssColor: 0xffc2d4,
-          sssStrength: 0.35,
-          edgeWear: 0.22,
+          sssStrength: 0.42,
+          edgeWear: 0.24,
         }),
       );
       const stamenMat = trackCel(
-        createPs1CelMaterial({ color: 0xf4c542, shadowColor: 0x996e14 }),
+        createPs1CelMaterial({ color: 0xf4c542, shadowColor: 0x996e14, emissive: 0x553b08, emissiveIntensity: 0.45 }),
       );
       styleMeshes(lotusGltf.scene, (n) => (n.includes('center') ? stamenMat : lotusMat), 0.008);
+      for (const bl of buoyantLotuses) {
+        const clone = lotusGltf.scene.clone(true);
+        clone.scale.setScalar(1.15);
+        bl.group.add(clone);
+      }
 
       const beeBlackMat = trackCel(createPs1CelMaterial({ color: 0x16141a, shadowColor: 0x070609 }));
       const beeGoldMat = trackCel(createPs1CelMaterial({ color: 0xf4c542, shadowColor: 0x9e7410 }));
@@ -1098,7 +1248,7 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
 
       // Carved ancient bone dice
       styleMeshes(diceGltf.scene, () => boneMat, 0.01);
-      diceGltf.scene.scale.setScalar(1.25);
+      diceGltf.scene.scale.setScalar(1.0);
       diceHolder.add(diceGltf.scene);
     })
     .catch((err) => {
@@ -1115,7 +1265,9 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
   const labelWorld = new THREE.Vector3();
   const allActorsWithEnv = [presenter, prisoner, ...duelists, insertEngineer, miniPrisoner, engineer, commander, stormPrisoner];
 
-  const getPostEffects = (state: TimelineFrameState): { grade: ColorGradePreset; glitch: number } => {
+  const getPostEffects = (
+    state: TimelineFrameState,
+  ): { grade: ColorGradePreset; glitch: number; bloomIntensity: number } => {
     const grade: ColorGradePreset =
       state.stage === 'diorama'
         ? 'starry-diorama'
@@ -1126,7 +1278,20 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
       state.overlay === 'cctv' && state.beatProgress > 0.74
         ? Math.min(1, (state.beatProgress - 0.74) * 3.8)
         : 0;
-    return { grade, glitch };
+    const bloomIntensity =
+      state.stage === 'storm-night' ? 0.44 : state.stage === 'diorama' ? 0.34 : 0.28;
+    return { grade, glitch, bloomIntensity };
+  };
+
+  const preRender = (renderer: THREE.WebGLRenderer, timeSec: number): void => {
+    if (stormRoot.visible) {
+      if (waterReflector.mesh.visible) {
+        waterReflector.updateReflection(renderer, scene, camera, timeSec);
+      }
+      if (puddleReflector.mesh.visible) {
+        puddleReflector.updateReflection(renderer, scene, camera, timeSec);
+      }
+    }
   };
 
   const update = (state: TimelineFrameState): ProjectedCallout[] => {
@@ -1196,7 +1361,7 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
     keyLight.intensity = 1.48;
     keyLight.color.setHex(0xfff1d4);
 
-    // Animate campfire, shafts, crows & motes continuously
+    // Animate campfire, shafts, crows, motes, grit & Verlet ritual cords continuously
     campfireFx.update(t);
     shaftA.update(t);
     shaftB.update(t);
@@ -1204,6 +1369,16 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
     windowSpill.update(t);
     crows.update(t);
     forestMotes.update(t);
+    forestGrit.update(t, 1.3);
+    if (activeStage === 'forest-fog') {
+      ritualCordA.update(t);
+      ritualCordB.update(t);
+    }
+    boltA.update(t, 0);
+    boltB.update(t, 0);
+    waterReflector.mesh.visible = false;
+    puddleReflector.mesh.visible = false;
+    for (const bl of buoyantLotuses) bl.group.visible = false;
 
     // Female presenter base expression + lip sync + pose
     presenter.setExpression(EXPRESSION_MAP[beatId] ?? 'calm');
@@ -1237,7 +1412,9 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
     } else if (beatId === 'b03_barrier') {
       presenter.group.visible = true;
       const walkP = Math.min(1, bp / 0.38);
-      presenter.group.position.set(-0.72 + walkP * 0.16, 0, 0.25 - walkP * 0.04);
+      const px = -0.78 + walkP * 0.22;
+      presenter.group.position.set(px, 0, 0.25 - walkP * 0.04);
+      presenter.setWalkVelocity(bp < 0.38 ? 1.1 : 0, 0);
       presenter.group.rotation.y = 0.28;
       presenter.setAct(bp < 0.38 ? 'walkTo' : bp > 0.8 ? 'weightShift' : 'pointAtProp', t, bp);
       miniCircle.visible = true;
@@ -1302,6 +1479,8 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
       keyLight.color.setHex(0xffe9cc);
 
       const xf = computeCutawayTransform(state.cutaway.progress, 0.26, 0.66);
+      const sb = evaluateSoftBodySquash(t, 0.025, 3.8);
+      rifleCutaway.scale.set(sb.sx, sb.sy, sb.sz);
       rifleLeftGroup.position.x = xf.leftX;
       rifleRightGroup.position.x = xf.rightX;
       rifleLeftGroup.rotation.y = xf.leftRotY;
@@ -1329,46 +1508,74 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
       }
     } else if (beatId === 'b08_storm') {
       rain.update(t);
+      diagRain.update(t);
+      stormGrit.update(t, 3.2);
       puddleRipples.update(t);
-      lampLight.intensity = 2.6 + Math.sin(t * 14) * 0.45;
+      trailerCableA.update(t);
+      trailerCableB.update(t);
+      lampLight.intensity = 2.8 + Math.sin(t * 14) * 0.45;
       keyLight.intensity = 0.92;
       keyLight.color.setHex(0xb4c8e4);
 
       const flashA = Math.max(0, 1 - Math.abs(bp - 0.16) * 24);
       const flashB = Math.max(0, 1 - Math.abs(bp - 0.56) * 22);
-      lightningLight.intensity = (flashA + flashB) * 4.8;
+      const totalFlash = flashA + flashB;
+      lightningLight.intensity = totalFlash * 5.2;
+      boltA.update(t, flashA);
+      boltB.update(t, flashB);
 
       const showWaterCut = camState.subshotId === 'b08_water_pov';
       constructGroup.visible = !showWaterCut;
       engineer.group.visible = !showWaterCut;
       commander.group.visible = !showWaterCut;
       floatingWater.group.visible = showWaterCut;
+      waterReflector.mesh.visible = showWaterCut;
+      puddleReflector.mesh.visible = !showWaterCut;
       stormPrisoner.group.visible = showWaterCut;
 
       if (!showWaterCut) {
         constructGroup.position.set(0.55, 0.92 + Math.sin(t * 4) * 0.04, -2.15 + bp * 0.45);
-        constructGroup.rotation.y = -0.52;
-        for (const leg of spiderLegs) {
-          const swing = Math.sin(t * 5.0 + leg.phase) * 0.28;
-          leg.hip.rotation.x = swing;
-          leg.knee.rotation.z = leg.side * (Math.abs(swing) * 0.35);
+        constructGroup.rotation.set(0, -0.52, 0);
+        for (let i = 0; i < spiderLegs.length; i++) {
+          const leg = spiderLegs[i]!;
+          const spec = legRagdollSpecs[i]!;
+          leg.hip.position.set(...spec.initialPos);
+          leg.hip.rotation.set(Math.sin(t * 5.0 + leg.phase) * 0.28, 0, 0);
+          leg.knee.rotation.z = leg.side * (Math.abs(Math.sin(t * 5.0 + leg.phase)) * 0.35);
         }
         engineer.setAction('flipSwitch', t, bp);
         commander.setAction('aim', t);
       } else {
         floatingWater.update(t);
+        for (const bl of buoyantLotuses) {
+          bl.group.visible = true;
+          applyBuoyancy(bl.group, bl.ox, -0.78 + bl.oz, 0.945, t, 0.025, 2.7);
+        }
         stormPrisoner.group.position.set(0.0, 0, -1.52);
         stormPrisoner.setAction('handOverWater', t);
       }
     } else if (beatId === 'b09_echoes') {
       rain.update(t);
+      diagRain.update(t);
+      stormGrit.update(t, 2.6);
       puddleRipples.update(t);
+      trailerCableA.update(t);
+      trailerCableB.update(t);
+      puddleReflector.mesh.visible = true;
       lampLight.intensity = 2.0 + Math.sin(t * 9) * 0.3;
       keyLight.intensity = 0.85;
       keyLight.color.setHex(0xb4c8e4);
-      constructGroup.visible = bp < 0.45;
-      if (constructGroup.visible) {
-        constructGroup.position.set(0.65, 0.9 - Math.max(0, bp - 0.22) * 2.2, -2.2);
+      // Controlled deterministic SEMI-RAGDOLL COLLAPSE when commander shoots engineer!
+      constructGroup.visible = true;
+      const collapseSec = Math.max(0, (bp - 0.22) * 3.2);
+      if (collapseSec <= 0) {
+        constructGroup.position.set(0.65, 0.92, -2.2);
+        constructGroup.rotation.set(0, -0.52, 0);
+      } else {
+        applySemiRagdoll(constructGroup, spiderRagdollSpec, collapseSec, 0.02);
+        for (let i = 0; i < spiderLegs.length; i++) {
+          applySemiRagdoll(spiderLegs[i]!.hip, legRagdollSpecs[i]!, collapseSec, -0.45);
+        }
       }
       floatingWater.group.visible = false;
       engineer.group.visible = bp < 0.34;
@@ -1377,11 +1584,11 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
       commander.setAction(bp > 0.2 && bp < 0.3 ? 'recoilBack' : 'aim', t, Math.max(0, (bp - 0.2) / 0.1));
 
       stormPrisoner.group.visible = true;
-      stormPrisoner.group.position.set(0.2, 0, -1.55);
+      stormPrisoner.group.position.set(-0.42, 0, -1.65);
       const sinkP = bp > 0.42 ? Math.min(1, (bp - 0.42) / 0.45) : 0;
       stormPrisoner.setAction('sinkIntoSoil', t, sinkP);
       if (sinkP > 0.08 && sinkP < 0.92) {
-        sinkBurst.group.position.set(0.2, 0.55, -1.55);
+        sinkBurst.group.position.set(-0.42, 0.55, -1.65);
         sinkBurst.update(sinkP);
       }
       for (let i = 0; i < ghostEchoes.length; i++) {
@@ -1401,6 +1608,7 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
         presenter.group.position.set(0.0, 0, 0.25);
         presenter.group.rotation.y = 0;
         presenter.setExpression('suspicious');
+        presenter.setAct('weightShift', 0, 0);
         presenter.setPose('explain', 1, 'explain', 0);
         presenter.setMouthOpen(0);
         prisoner.group.visible = true;
@@ -1465,9 +1673,20 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
     barrierBurst.dispose();
     sinkBurst.dispose();
     rain.dispose();
+    diagRain.dispose();
+    stormGrit.dispose();
+    forestGrit.dispose();
+    ritualCordA.dispose();
+    ritualCordB.dispose();
+    trailerCableA.dispose();
+    trailerCableB.dispose();
+    boltA.dispose();
+    boltB.dispose();
+    waterReflector.dispose();
+    puddleReflector.dispose();
     floatingWater.dispose();
     for (const d of disposables) d.dispose();
   };
 
-  return { scene, camera, ready, getPostEffects, update, dispose };
+  return { scene, camera, ready, preRender, getPostEffects, update, dispose };
 }

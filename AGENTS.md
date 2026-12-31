@@ -1,25 +1,25 @@
-# AGENTS.md — PS1 Studio
+# AGENTS.md — PS1 Studio (v3.0)
 
-## Stack & Layout
-- Vertical 9:16 PS1/Y2K gothic 3D explainer studio (Three.js + TypeScript + Vite + Playwright + FFmpeg + Sculta `0.6.0`).
-- Internal render: `270x480` (`antialias: false`, `NearestFilter`, hard `BasicShadowMap`) + Light CRT post-pass, upscaled 4x crisp to `1080x1920` MP4.
-- `assets/sculta/` & `public/models/` — parametric `.sculta` scripts & watertight (`WT=ok NM=0 B=0`, `<120 KB`) `.glb` heroes, weapons, props.
-- `src/core/poissonDisk.ts` — pure Bridson Poisson-disk clutter sampler with exclusion zones (zero Three.js/DOM).
-- `src/engine/` — pure `timeline.ts`, `cameraDirector.ts` (multi-subshot, prop-POV, insert-cut, snap-zoom, impacts), `ps1Materials.ts` (2-band cel, AO, edge wear, SSS, ink outline), `terrainShader.ts` (displaced fBM splat + Fresnel puddles), `clutter.ts` (alpha-masked grass/fences/forked trees), `pixelFx.ts` (campfire flames/sparks/smoke, god-ray shafts, flow-map water, rain ripples), overlays & PT-BR captions.
-- `src/actors/` — `acting.ts`, 1:1 gothic female `presenterV2.ts` (~5.3 heads, wing-spike bangs, cel `#b2afb5`, ink outline, 6 expressions, 4 lip-sync mouths), sculpted masculine `ps1Npc.ts` (~5.8 heads, weapon mounts).
-- `src/audio/` — ElevenLabs `/with-timestamps` TTS client (gender/name resolver, `anullsrc` stitch, SHA-256 cached) + ambient/foley synth.
-- `episodes/<id>/` — auto-discovered (`import.meta.glob`) `script.json` + `scene.ts`.
+## Paradigm & Stack
+- **PS1 Aesthetic != Ugly 1996 Models:** Characters, weapons & props use smooth spline sculpting (`src/actors/meshSculpt.ts`, 4.5k–9.5k tris female hero, 2.5k–5.5k male NPCs, smooth normals, `256x256` crisp textures, watertight Sculta `.glb` up to `1.2 MB`). The retro PS1 feel comes from the rendering lens (`270x480` internal -> 4x nearest-neighbor `1080x1920`, pre-CRT selective bloom, Bayer 4x4 dithering, face-safe `[180,320]` vertex snap, Light CRT rounded bezel & scanlines).
+- Stack: Three.js + TypeScript + Vite + Vitest + Playwright + FFmpeg + Sculta `0.6.0`.
+
+## Layout
+- `assets/sculta/` & `public/models/` — parametric `.sculta` scripts & watertight (`WT=ok NM=0 B=0`, `<=1.2 MB`) `.glb` heroes, weapons, props.
+- `src/core/` — pure `poissonDisk.ts` & deterministic `physics.ts` (spring-damper secondary action, Verlet cloth & ropes, analytical buoyancy, soft-body squash, semi-ragdoll collapse — zero Three.js/DOM).
+- `src/actors/` — `meshSculpt.ts` (Catmull-Rom lofter + Bishop-frame tubes + articulated hands), `acting.ts` (biomechanical walk cycles), 1:1 gothic female `presenterV2.ts` (~5.3 heads, `256x256` face, spring hair, Verlet skirt), sculpted masculine `ps1Npc.ts` (Verlet cloaks, 3D hair/helmets, weapon mounts).
+- `src/engine/` — pure `timeline.ts`, `cameraDirector.ts` (24+ dynamic sub-shots, tracking, prop-POV, snap-zoom), `ps1Renderer.ts` (pre-CRT bloom + Bayer + CRT), `planarReflection.ts` (low-res water/puddle reflections), `ps1Materials.ts` (2-band cel, albedo-correct bounce/warm light, AO, edge wear, SSS, thin ink outline), `terrainShader.ts`, `clutter.ts` (value variation), `pixelFx.ts` (3D branching lightning, diagonal rain, drifting grit, campfire, volumetric shafts), `overlays.ts`, `captions.ts`.
+- `src/audio/` — ElevenLabs `/with-timestamps` TTS (female resolver for ep01, never "Sena"; `anullsrc` stitch, SHA-256 cached) + ambient/foley synth.
+- `episodes/<id>/` — auto-discovered `script.json` + `scene.ts`.
 
 ## Commands
-- `npm run dev` — studio preview with scrubber (`?episode=ep01-o-homem-do-circulo`).
+- `npm run dev` — preview with scrubber (`?episode=ep01-o-homem-do-circulo`).
 - `npm run verify` — `tsc --noEmit && vitest run && vite build`.
 - `npm run render -- <episodeId> [--draft] [--fps=30]` — deterministic Playwright + FFmpeg render to `output/<episodeId>.mp4`.
-- `npm run tts:voices` — list ElevenLabs voices using env / `.env`.
 
 ## Invariants
-- Keep `src/engine/timeline.ts` and `src/core/poissonDisk.ts` pure (zero Three.js/DOM imports).
-- Use lofted anatomical PS1/PS2 topology (distinct 1:1 female presenter & sculpted male NPCs; zero box-stack humanoids or orange-cone props).
-- Keep all animations & camera sub-shots deterministic as a pure function of `window.seek(tSec)`.
+- Keep `src/engine/timeline.ts`, `src/core/poissonDisk.ts`, and `src/core/physics.ts` pure (zero Three.js/DOM imports).
+- Keep all animations, physics, and camera shots deterministic as a pure function of `window.seek(tSec)`.
 - Never use `innerHTML` for captions, overlays, or callout pins.
 - Never commit `.env`, `output/`, `episodes/*/.cache/`, `*.mp4`, `*.wav`, or `*.mp3`.
 - Hard cap: max 1 fix retry on verify failure before reporting exact 3-line error.

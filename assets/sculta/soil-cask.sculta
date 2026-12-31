@@ -1,24 +1,21 @@
-# Banded wooden soil cask with iron hoops and mounded interior earth (~0.66m tall)
-_outer = cyl(0.46, 0.66, z0=0.0, segs=10)
-_belly = cyl(0.50, 0.32, z0=0.17, segs=10)
-_cavity = cyl(0.40, 0.18, z0=0.52, segs=10)
-_hoop_bot = pipe(0.485, 0.455, 0.06, z0=0.08, segs=10)
-_hoop_mid = pipe(0.515, 0.485, 0.06, z0=0.30, segs=10)
-_hoop_top = pipe(0.485, 0.455, 0.06, z0=0.53, segs=10)
-_soil_mound = icosphere(0.41, subdiv=1) | scale(1.0, 1.0, 0.28) | move(0.0, 0.0, 0.56)
+# High-craft Studio v3.0 banded wooden soil cask with riveted iron hoops & mounded earth
+_outer = cyl(0.46, 0.68, z0=0.0, segs=24)
+_belly = cyl(0.505, 0.34, z0=0.17, segs=24)
+_cavity = cyl(0.40, 0.18, z0=0.54, segs=22)
+_hoop_bot = pipe(0.488, 0.456, 0.062, z0=0.08, segs=24)
+_hoop_mid = pipe(0.522, 0.49, 0.062, z0=0.30, segs=24)
+_hoop_top = pipe(0.488, 0.456, 0.062, z0=0.54, segs=24)
+_soil_mound = icosphere(0.41, subdiv=2) | scale(1.0, 1.0, 0.28) | move(0.0, 0.0, 0.56)
 
 staves = _outer
   | add(_belly)
   | cut(_cavity)
-  | flat()
-  | mat("cask_wood", color=(0.35, 0.24, 0.15), roughness=0.92)
+  | mat("cask_wood", color=(0.36, 0.24, 0.15), roughness=0.9)
 
 iron_hoops = _hoop_bot
   | add(_hoop_mid)
   | add(_hoop_top)
-  | flat()
-  | mat("rusted_iron", color=(0.24, 0.22, 0.20), metallic=0.72, roughness=0.68)
+  | mat("rusted_iron", color=(0.24, 0.22, 0.20), metallic=0.78, roughness=0.58)
 
 soil = _soil_mound
-  | flat()
   | mat("dark_soil", color=(0.18, 0.14, 0.10), roughness=0.98)

@@ -32,8 +32,8 @@ export function easeOvershoot(t: number, s = 1.45): number {
   return 1 + (s + 1) * x * x * x + s * x * x;
 }
 
-/** Optional 15fps stepped character time quantization against smooth 30fps camera motion. */
-export function stepTimeFps(timeSec: number, fps = 15): number {
+/** Optional stepped time quantization (0 disables stepping for silky 30fps biomechanics). */
+export function stepTimeFps(timeSec: number, fps = 0): number {
   if (fps <= 0) return timeSec;
   return Math.floor(timeSec * fps) / fps;
 }
@@ -41,25 +41,47 @@ export function stepTimeFps(timeSec: number, fps = 15): number {
 export interface WalkCycleState {
   leftLegX: number;
   rightLegX: number;
+  leftKneeX: number;
+  rightKneeX: number;
+  leftAnkleX: number;
+  rightAnkleX: number;
   leftArmX: number;
   rightArmX: number;
   hipBobY: number;
   hipSwayZ: number;
+  hipYawY: number;
   torsoTwistY: number;
+  headStabilizeY: number;
 }
 
-/** Deterministic stylized walk cycle with natural hip sway and arm counter-swing. */
-export function computeWalkCycle(timeSec: number, speed = 5.4, stride = 0.38): WalkCycleState {
+/**
+ * Full deterministic biomechanical walk cycle:
+ * pelvis vertical double-frequency bob, lateral sway & yaw counter-rotation,
+ * alternating hip swing, realistic knee bend on recovery phase, ankle roll/plant,
+ * opposite arm counter-swing, and gentle head stabilization.
+ */
+export function computeWalkCycle(timeSec: number, speed = 5.4, stride = 0.42): WalkCycleState {
   const p = timeSec * speed;
   const s = Math.sin(p);
   const c = Math.cos(p);
+
+  // Knee bends mostly while swinging forward (positive lift)
+  const leftSwing = Math.max(0, c);
+  const rightSwing = Math.max(0, -c);
+
   return {
-    leftLegX: s * stride,
-    rightLegX: -s * stride,
-    leftArmX: -s * stride * 0.65,
-    rightArmX: s * stride * 0.65,
-    hipBobY: Math.abs(c) * 0.028,
-    hipSwayZ: s * 0.048,
-    torsoTwistY: -s * 0.095,
+    leftLegX: -s * stride,
+    rightLegX: s * stride,
+    leftKneeX: leftSwing * stride * 1.18 + Math.max(0, s) * 0.08,
+    rightKneeX: rightSwing * stride * 1.18 + Math.max(0, -s) * 0.08,
+    leftAnkleX: -leftSwing * 0.24 + Math.max(0, s) * 0.14,
+    rightAnkleX: -rightSwing * 0.24 + Math.max(0, -s) * 0.14,
+    leftArmX: s * stride * 0.62,
+    rightArmX: -s * stride * 0.62,
+    hipBobY: Math.abs(c) * 0.036 - 0.014,
+    hipSwayZ: s * 0.052,
+    hipYawY: s * 0.095,
+    torsoTwistY: -s * 0.135,
+    headStabilizeY: s * 0.04,
   };
 }

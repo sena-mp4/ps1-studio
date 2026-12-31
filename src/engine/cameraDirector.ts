@@ -5,6 +5,7 @@ export type Vec3 = [number, number, number];
 export type ShotMode =
   | 'dolly-in'
   | 'dolly-out'
+  | 'tracking-shot'
   | 'snap-zoom'
   | 'whip-pan'
   | 'orbit-arc'

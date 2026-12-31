@@ -1,17 +1,21 @@
-# Sculpted multi-petal lotus flower for the floating water mirror
-_base = cyl(0.06, 0.04, z0=0.0, segs=6)
-_stamen = icosphere(0.055, subdiv=1) | scale(1.0, 1.0, 0.65) | move(0.0, 0.0, 0.055)
-_petal = extrude2d([(-0.04, 0.0), (0.04, 0.0), (0.065, 0.09), (0.0, 0.165), (-0.065, 0.09)], -0.012, 0.012) | rot(58, 0, 0) | move(0.0, 0.035, 0.025)
-_outer_petals = _petal | radial(6, r=0.0, axis="z")
-_inner_petal = extrude2d([(-0.03, 0.0), (0.03, 0.0), (0.045, 0.07), (0.0, 0.125), (-0.045, 0.07)], -0.010, 0.010) | rot(34, 0, 0) | move(0.0, 0.025, 0.035)
-_inner_petals = _inner_petal | radial(6, r=0.0, axis="z") | rot(0, 0, 30)
+# High-craft Studio v3.0 multi-layer botanical lotus flower for floating water mirror
+_base = cyl(0.068, 0.042, z0=0.0, segs=16)
+_stamen = icosphere(0.058, subdiv=2) | scale(1.0, 1.0, 0.62) | move(0.0, 0.0, 0.056)
 
-petals = _outer_petals
-  | add(_inner_petals)
+_petal_out = extrude2d([(-0.04, 0.0), (0.04, 0.0), (0.072, 0.095), (0.0, 0.175), (-0.072, 0.095)], -0.011, 0.011) | bevel("all", 0.006, segs=2) | rot(62, 0, 0) | move(0.0, 0.036, 0.022)
+_outer_ring = _petal_out | radial(8, r=0.0, axis="z")
+
+_petal_mid = extrude2d([(-0.032, 0.0), (0.032, 0.0), (0.052, 0.08), (0.0, 0.14), (-0.052, 0.08)], -0.01, 0.01) | bevel("all", 0.005, segs=2) | rot(40, 0, 0) | move(0.0, 0.028, 0.034)
+_mid_ring = _petal_mid | radial(8, r=0.0, axis="z") | rot(0, 0, 22)
+
+_petal_in = extrude2d([(-0.024, 0.0), (0.024, 0.0), (0.036, 0.06), (0.0, 0.105), (-0.036, 0.06)], -0.008, 0.008) | bevel("all", 0.004, segs=1) | rot(22, 0, 0) | move(0.0, 0.018, 0.042)
+_in_ring = _petal_in | radial(6, r=0.0, axis="z") | rot(0, 0, 15)
+
+petals = _outer_ring
+  | add(_mid_ring)
+  | add(_in_ring)
   | add(_base)
-  | flat()
-  | mat("lotus_petal", color=(0.88, 0.44, 0.58), roughness=0.72)
+  | mat("lotus_petal", color=(0.90, 0.46, 0.62), roughness=0.62)
 
 center = _stamen
-  | flat()
-  | mat("gold_stamen", color=(0.94, 0.78, 0.24), roughness=0.65)
+  | mat("gold_stamen", color=(0.96, 0.80, 0.24), roughness=0.58)

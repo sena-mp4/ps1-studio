@@ -46,6 +46,9 @@ export interface Ps1CelMaterialOptions {
   /** Wrap-lighting subsurface scatter color & strength (flames, petals, skin wrap). */
   sssColor?: THREE.ColorRepresentation;
   sssStrength?: number;
+  /** Optional subtle emissive glow (lights, eyes, magic runes). */
+  emissive?: THREE.ColorRepresentation;
+  emissiveIntensity?: number;
   /** Fog integration matching active scene fog. */
   fogColor?: THREE.ColorRepresentation;
   fogDensity?: number;
@@ -64,7 +67,7 @@ export interface Ps1OutlineOptions {
   enableJitter?: boolean;
 }
 
-export const DEFAULT_PS1_SNAP: [number, number] = [135, 240];
+export const DEFAULT_PS1_SNAP: [number, number] = [180, 320];
 
 function injectPs1Snap(
   shader: THREE.WebGLProgramParametersWithUniforms,
@@ -130,7 +133,7 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshL
     color,
     emissive,
     emissiveIntensity,
-    flatShading: true,
+    flatShading: false,
     side,
     vertexColors,
     alphaTest,
@@ -202,6 +205,8 @@ uniform vec3 uEdgeWearColor;
 uniform float uCavityAo;
 uniform vec3 uSssColor;
 uniform float uSssStrength;
+uniform vec3 uEmissive;
+uniform float uEmissiveIntensity;
 uniform float uFacetBump;
 
 uniform vec3 uFogColor;
@@ -239,23 +244,23 @@ void main() {
   float ao = 1.0 - uCavityAo * clamp(-n.y * 0.65 + 0.35, 0.0, 1.0);
   col *= ao;
 
-  // Analytical 2-hemisphere bounce fill
+  // Analytical 2-hemisphere bounce fill (multiply by actual albedo litBase so black hair/dress stay rich black!)
   float hemiT = n.y * 0.5 + 0.5;
   vec3 bounce = mix(uBounceGround, uBounceSky, hemiT) * uBounceIntensity;
-  col += baseSample.rgb * bounce;
+  col += litBase * bounce;
 
   // Local warm bounce light (campfire uplight / trailer window spill)
   if (uWarmLightIntensity > 0.001) {
     vec3 toWarm = uWarmLightPos - vWorldPos;
     float d = length(toWarm);
-    float atten = 1.0 / (1.0 + d * d * 0.28);
+    float atten = 1.0 / (1.0 + d * d * 0.34);
     float wndl = clamp(dot(n, normalize(toWarm)) * 0.65 + 0.35, 0.0, 1.0);
-    col += baseSample.rgb * uWarmLightColor * (uWarmLightIntensity * atten * wndl);
+    col += litBase * uWarmLightColor * (uWarmLightIntensity * atten * wndl);
   }
 
-  // Lightweight Fresnel edge wear / bevel highlight
-  float fresnel = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 2.8);
-  col += uEdgeWearColor * (fresnel * uEdgeWear);
+  // Lightweight Fresnel edge wear / bevel highlight (subtly tinted by material color)
+  float fresnel = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 3.0);
+  col += mix(uEdgeWearColor, litBase + uEdgeWearColor * 0.35, 0.45) * (fresnel * uEdgeWear);
 
   // Wrap-lighting subsurface scatter (glow on petals, campfire wrap, skin rim)
   if (uSssStrength > 0.001) {
@@ -263,6 +268,9 @@ void main() {
     float back = pow(clamp(dot(v, -l), 0.0, 1.0), 2.0);
     col += uSssColor * uSssStrength * (wrap * 0.45 + back * 0.85);
   }
+
+  // Selective emissive lift before fog (drives Pre-CRT bloom!)
+  col += uEmissive * uEmissiveIntensity;
 
   // Exponential squared scene fog
   float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
@@ -299,6 +307,8 @@ export function createPs1CelMaterial(options: Ps1CelMaterialOptions = {}): THREE
     cavityAo = 0.18,
     sssColor = 0xffaa66,
     sssStrength = 0,
+    emissive = 0x000000,
+    emissiveIntensity = 0,
     fogColor = 0x5c5d49,
     fogDensity = 0.075,
     snapResolution = DEFAULT_PS1_SNAP,
@@ -340,6 +350,8 @@ export function createPs1CelMaterial(options: Ps1CelMaterialOptions = {}): THREE
       uCavityAo: { value: cavityAo },
       uSssColor: { value: new THREE.Color(sssColor) },
       uSssStrength: { value: sssStrength },
+      uEmissive: { value: new THREE.Color(emissive) },
+      uEmissiveIntensity: { value: emissiveIntensity },
       uFacetBump: { value: facetBump },
       uFogColor: { value: new THREE.Color(fogColor) },
       uFogDensity: { value: fogDensity },

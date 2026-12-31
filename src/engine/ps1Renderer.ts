@@ -16,10 +16,12 @@ export interface Ps1RendererOptions {
   internalHeight?: number;
   ditherStrength?: number;
   colorLevels?: number;
+  bloomThreshold?: number;
+  bloomIntensity?: number;
   crt?: CrtShaderOptions;
 }
 
-const DITHER_VERT = /* glsl */ `
+const PASS_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() {
   vUv = uv;
@@ -27,11 +29,46 @@ void main() {
 }
 `;
 
+// Pre-CRT selective bright-extract pass (campfire embers, lightning, amber lamp, red console switch, obsidian glint)
+const BLOOM_EXTRACT_FRAG = /* glsl */ `
+uniform sampler2D tDiffuse;
+uniform float uThreshold;
+varying vec2 vUv;
+
+void main() {
+  vec3 c = texture2D(tDiffuse, vUv).rgb;
+  float luma = dot(c, vec3(0.299, 0.587, 0.114));
+  float knee = 0.14;
+  float soft = clamp((luma - uThreshold + knee) / (2.0 * knee), 0.0, 1.0);
+  soft = soft * soft * (3.0 - 2.0 * soft);
+  float contrib = max(soft, step(uThreshold + knee, luma));
+  gl_FragColor = vec4(c * contrib, 1.0);
+}
+`;
+
+// Lightweight separable 5-tap Gaussian blur for silky retro CRT halation/bloom
+const BLOOM_BLUR_FRAG = /* glsl */ `
+uniform sampler2D tInput;
+uniform vec2 uTexelStep;
+varying vec2 vUv;
+
+void main() {
+  vec3 sum = texture2D(tInput, vUv).rgb * 0.227027;
+  sum += texture2D(tInput, vUv + uTexelStep * 1.384615).rgb * 0.316216;
+  sum += texture2D(tInput, vUv - uTexelStep * 1.384615).rgb * 0.316216;
+  sum += texture2D(tInput, vUv + uTexelStep * 3.230769).rgb * 0.070270;
+  sum += texture2D(tInput, vUv - uTexelStep * 3.230769).rgb * 0.070270;
+  gl_FragColor = vec4(sum, 1.0);
+}
+`;
+
 const DITHER_FRAG = /* glsl */ `
 uniform sampler2D tDiffuse;
+uniform sampler2D tBloom;
 uniform vec2 uResolution;
 uniform float uDitherStrength;
 uniform float uColorLevels;
+uniform float uBloomIntensity;
 uniform float uCrtEnabled;
 uniform float uCrtCurvature;
 uniform float uScanlineStrength;
@@ -83,7 +120,6 @@ void main() {
   float crtMask = 1.0;
 
   if (uCrtEnabled > 0.5) {
-    // Expand slightly to reveal a thin matte-black TV bezel margin around rounded corners
     vec2 scaled = (vUv - 0.5) * (1.0 + uBezelSize * 2.0) + 0.5;
     sampleUv = applyCrtCurve(scaled, uCrtCurvature);
     if (sampleUv.x < 0.0 || sampleUv.x > 1.0 || sampleUv.y < 0.0 || sampleUv.y > 1.0) {
@@ -93,15 +129,17 @@ void main() {
     crtMask = roundedBoxMask(sampleUv, 0.004, 0.042);
   }
 
-  // Optional deterministic static glitch burst (e.g. CCTV camera smashed)
   if (uGlitchAmount > 0.01) {
     float band = floor(sampleUv.y * 32.0);
     float jitter = (hash12(vec2(band, floor(uTimeSec * 24.0))) - 0.5) * 0.09 * uGlitchAmount;
     sampleUv.x = clamp(sampleUv.x + jitter, 0.0, 1.0);
   }
 
-  vec4 texel = texture2D(tDiffuse, sampleUv);
-  vec3 linear = clamp(texel.rgb, 0.0, 1.0);
+  // Combine crisp scene sample with soft pre-CRT bloom halation
+  vec3 baseLin = clamp(texture2D(tDiffuse, sampleUv).rgb, 0.0, 1.0);
+  vec3 bloomLin = texture2D(tBloom, sampleUv).rgb * uBloomIntensity;
+  vec3 linear = clamp(baseLin + bloomLin, 0.0, 1.0);
+
   vec3 srgb = mix(
     linear * 12.92,
     1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055,
@@ -112,7 +150,6 @@ void main() {
   srgb = (srgb - 0.5) * uGradeContrast + 0.5;
   srgb = clamp(srgb * uGradeTint + uGradeLift, 0.0, 1.0);
 
-  // Optional static snow mix on glitch bursts
   if (uGlitchAmount > 0.01) {
     float snow = hash12(floor(sampleUv * uResolution) + vec2(uTimeSec * 71.0, uTimeSec * 19.0));
     srgb = mix(srgb, vec3(snow * 0.92), uGlitchAmount * 0.52);
@@ -125,22 +162,19 @@ void main() {
   color = floor(clamp(color, 0.0, 1.0) * uColorLevels + 0.5) / uColorLevels;
 
   if (uCrtEnabled > 0.5) {
-    // Delicate horizontal CRT scanlines (~10-14% modulation)
     float scan = sin(sampleUv.y * uResolution.y * 3.14159265);
     float scanMod = 1.0 - uScanlineStrength * (0.5 + 0.5 * scan);
     color *= scanMod;
 
-    // Gentle radial CRT edge vignette
     vec2 vigUv = sampleUv * 2.0 - 1.0;
     float vig = 1.0 - dot(vigUv * vec2(0.88, 0.72), vigUv * vec2(0.88, 0.72)) * uVignetteStrength;
-    color *= clamp(vig, 0.52, 1.0);
+    color *= clamp(vig, 0.54, 1.0);
 
-    // Matte-black bezel outside rounded corners
     vec3 bezelColor = vec3(0.015, 0.015, 0.02);
     color = mix(bezelColor, color, crtMask);
   }
 
-  gl_FragColor = vec4(color, texel.a);
+  gl_FragColor = vec4(color, 1.0);
 }
 `;
 
@@ -149,9 +183,9 @@ const GRADE_PRESETS: Record<
   { tint: [number, number, number]; lift: [number, number, number]; contrast: number }
 > = {
   neutral: { tint: [1.0, 1.0, 1.0], lift: [0.0, 0.0, 0.0], contrast: 1.0 },
-  're4-sepia': { tint: [1.02, 1.0, 0.87], lift: [0.018, 0.018, 0.006], contrast: 1.05 },
-  'starry-diorama': { tint: [0.95, 0.98, 1.08], lift: [0.0, 0.006, 0.024], contrast: 1.08 },
-  're4-storm': { tint: [0.9, 0.96, 1.08], lift: [0.0, 0.01, 0.026], contrast: 1.1 },
+  're4-sepia': { tint: [1.02, 1.0, 0.89], lift: [0.018, 0.018, 0.008], contrast: 1.06 },
+  'starry-diorama': { tint: [0.95, 0.99, 1.08], lift: [0.0, 0.006, 0.024], contrast: 1.09 },
+  're4-storm': { tint: [0.9, 0.96, 1.09], lift: [0.0, 0.012, 0.028], contrast: 1.12 },
 };
 
 export class Ps1Renderer {
@@ -160,10 +194,16 @@ export class Ps1Renderer {
   public readonly width: number;
   public readonly height: number;
 
+  private readonly bloomRtA: THREE.WebGLRenderTarget;
+  private readonly bloomRtB: THREE.WebGLRenderTarget;
   private readonly postScene: THREE.Scene;
   private readonly postCamera: THREE.OrthographicCamera;
-  private readonly postMaterial: THREE.ShaderMaterial;
+  private readonly quad: THREE.Mesh;
   private readonly quadGeo: THREE.PlaneGeometry;
+  private readonly extractMat: THREE.ShaderMaterial;
+  private readonly blurHMat: THREE.ShaderMaterial;
+  private readonly blurVMat: THREE.ShaderMaterial;
+  private readonly postMaterial: THREE.ShaderMaterial;
 
   constructor(options: Ps1RendererOptions) {
     this.width = options.internalWidth ?? 270;
@@ -193,22 +233,73 @@ export class Ps1Renderer {
       generateMipmaps: false,
     });
 
+    // Half-resolution bloom buffers for creamy glowing lamps, lightning & embers
+    const bw = Math.max(64, Math.floor(this.width * 0.5));
+    const bh = Math.max(64, Math.floor(this.height * 0.5));
+    const bloomParams: THREE.RenderTargetOptions = {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+      type: THREE.UnsignedByteType,
+      depthBuffer: false,
+      stencilBuffer: false,
+      generateMipmaps: false,
+    };
+    this.bloomRtA = new THREE.WebGLRenderTarget(bw, bh, bloomParams);
+    this.bloomRtB = new THREE.WebGLRenderTarget(bw, bh, bloomParams);
+
     this.postScene = new THREE.Scene();
     this.postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.quadGeo = new THREE.PlaneGeometry(2, 2);
+
+    this.extractMat = new THREE.ShaderMaterial({
+      vertexShader: PASS_VERT,
+      fragmentShader: BLOOM_EXTRACT_FRAG,
+      uniforms: {
+        tDiffuse: { value: this.renderTarget.texture },
+        uThreshold: { value: options.bloomThreshold ?? 0.66 },
+      },
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.blurHMat = new THREE.ShaderMaterial({
+      vertexShader: PASS_VERT,
+      fragmentShader: BLOOM_BLUR_FRAG,
+      uniforms: {
+        tInput: { value: this.bloomRtA.texture },
+        uTexelStep: { value: new THREE.Vector2(1.5 / bw, 0) },
+      },
+      depthTest: false,
+      depthWrite: false,
+    });
+
+    this.blurVMat = new THREE.ShaderMaterial({
+      vertexShader: PASS_VERT,
+      fragmentShader: BLOOM_BLUR_FRAG,
+      uniforms: {
+        tInput: { value: this.bloomRtB.texture },
+        uTexelStep: { value: new THREE.Vector2(0, 1.5 / bh) },
+      },
+      depthTest: false,
+      depthWrite: false,
+    });
 
     this.postMaterial = new THREE.ShaderMaterial({
-      vertexShader: DITHER_VERT,
+      vertexShader: PASS_VERT,
       fragmentShader: DITHER_FRAG,
       uniforms: {
         tDiffuse: { value: this.renderTarget.texture },
+        tBloom: { value: this.bloomRtA.texture },
         uResolution: { value: new THREE.Vector2(this.width, this.height) },
-        uDitherStrength: { value: options.ditherStrength ?? 0.55 },
+        uDitherStrength: { value: options.ditherStrength ?? 0.5 },
         uColorLevels: { value: options.colorLevels ?? 31.0 },
+        uBloomIntensity: { value: options.bloomIntensity ?? 0.36 },
         uCrtEnabled: { value: crt.enabled ? 1.0 : 0.0 },
-        uCrtCurvature: { value: crt.curvature ?? 0.038 },
-        uScanlineStrength: { value: crt.scanlineStrength ?? 0.12 },
-        uVignetteStrength: { value: crt.vignetteStrength ?? 0.34 },
-        uBezelSize: { value: crt.bezelSize ?? 0.022 },
+        uCrtCurvature: { value: crt.curvature ?? 0.022 },
+        uScanlineStrength: { value: crt.scanlineStrength ?? 0.11 },
+        uVignetteStrength: { value: crt.vignetteStrength ?? 0.28 },
+        uBezelSize: { value: crt.bezelSize ?? 0.015 },
         uGradeTint: { value: new THREE.Vector3(1.0, 1.0, 1.0) },
         uGradeLift: { value: new THREE.Vector3(0.0, 0.0, 0.0) },
         uGradeContrast: { value: 1.0 },
@@ -219,9 +310,8 @@ export class Ps1Renderer {
       depthWrite: false,
     });
 
-    this.quadGeo = new THREE.PlaneGeometry(2, 2);
-    const quad = new THREE.Mesh(this.quadGeo, this.postMaterial);
-    this.postScene.add(quad);
+    this.quad = new THREE.Mesh(this.quadGeo, this.postMaterial);
+    this.postScene.add(this.quad);
   }
 
   public setCrt(options: CrtShaderOptions): void {
@@ -242,6 +332,11 @@ export class Ps1Renderer {
     }
   }
 
+  public setBloom(intensity: number, threshold = 0.66): void {
+    this.postMaterial.uniforms.uBloomIntensity!.value = Math.max(0, Math.min(1.2, intensity));
+    this.extractMat.uniforms.uThreshold!.value = Math.max(0.15, Math.min(0.98, threshold));
+  }
+
   public setColorGrade(preset: ColorGradePreset): void {
     const p = GRADE_PRESETS[preset] ?? GRADE_PRESETS.neutral;
     (this.postMaterial.uniforms.uGradeTint!.value as THREE.Vector3).set(p.tint[0], p.tint[1], p.tint[2]);
@@ -255,8 +350,27 @@ export class Ps1Renderer {
   }
 
   public render(scene: THREE.Scene, camera: THREE.Camera): void {
+    // 1) Main PS1 low-res render
     this.renderer.setRenderTarget(this.renderTarget);
     this.renderer.render(scene, camera);
+
+    // 2) Pre-CRT selective Bloom (Extract -> Blur H -> Blur V -> composite)
+    if ((this.postMaterial.uniforms.uBloomIntensity!.value as number) > 0.005) {
+      this.quad.material = this.extractMat;
+      this.renderer.setRenderTarget(this.bloomRtA);
+      this.renderer.render(this.postScene, this.postCamera);
+
+      this.quad.material = this.blurHMat;
+      this.renderer.setRenderTarget(this.bloomRtB);
+      this.renderer.render(this.postScene, this.postCamera);
+
+      this.quad.material = this.blurVMat;
+      this.renderer.setRenderTarget(this.bloomRtA);
+      this.renderer.render(this.postScene, this.postCamera);
+    }
+
+    // 3) Final composite + Bayer 4x4 dithering + Light CRT bezel & scanlines
+    this.quad.material = this.postMaterial;
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.postScene, this.postCamera);
   }
@@ -268,7 +382,12 @@ export class Ps1Renderer {
 
   public dispose(): void {
     this.quadGeo.dispose();
+    this.extractMat.dispose();
+    this.blurHMat.dispose();
+    this.blurVMat.dispose();
     this.postMaterial.dispose();
+    this.bloomRtA.dispose();
+    this.bloomRtB.dispose();
     this.renderTarget.dispose();
     this.renderer.dispose();
   }

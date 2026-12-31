@@ -861,3 +861,216 @@ export function createDriftingMotes(
     },
   };
 }
+
+export interface BranchingLightningController {
+  readonly group: THREE.Group;
+  update(timeSec: number, flashAmount: number): void;
+  dispose(): void;
+}
+
+/**
+ * Procedural 3D branching lightning bolt meshes (jagged main trunk + forked side bolts)
+ * radiating high luminance to trigger the Pre-CRT Bloom pass during storm strikes.
+ */
+export function createBranchingLightning(
+  origin: [number, number, number] = [-1.8, 6.4, -7.2],
+  seed = 777,
+): BranchingLightningController {
+  const rng = makeRng(seed);
+  const group = new THREE.Group();
+  group.position.set(...origin);
+  group.visible = false;
+
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.96,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: 0x7cb8ff,
+    transparent: true,
+    opacity: 0.55,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const geos: THREE.BufferGeometry[] = [];
+  const addSegment = (a: THREE.Vector3, b: THREE.Vector3, radius: number, mat: THREE.Material): void => {
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const len = dir.length();
+    const g = new THREE.CylinderGeometry(radius * 0.65, radius, len, 5);
+    geos.push(g);
+    const m = new THREE.Mesh(g, mat);
+    m.position.copy(a).addScaledVector(dir, 0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    group.add(m);
+  };
+
+  // Main jagged trunk descending 6.5m
+  let prev = new THREE.Vector3(0, 0, 0);
+  const trunkPts: THREE.Vector3[] = [prev.clone()];
+  for (let i = 1; i <= 10; i++) {
+    const next = new THREE.Vector3(
+      prev.x + (rng() - 0.5) * 1.15,
+      -i * 0.66,
+      prev.z + (rng() - 0.5) * 0.45,
+    );
+    addSegment(prev, next, 0.048 * (1 - i * 0.05), coreMat);
+    addSegment(prev, next, 0.14 * (1 - i * 0.05), haloMat);
+    trunkPts.push(next.clone());
+    prev = next;
+  }
+
+  // Forked branching limbs
+  for (let b = 0; b < 4; b++) {
+    const startIdx = 2 + b * 2;
+    let bp = trunkPts[Math.min(trunkPts.length - 1, startIdx)]!.clone();
+    const dirSign = b % 2 === 0 ? 1 : -1;
+    for (let s = 1; s <= 4; s++) {
+      const next = new THREE.Vector3(
+        bp.x + dirSign * (0.35 + rng() * 0.45),
+        bp.y - (0.35 + rng() * 0.35),
+        bp.z + (rng() - 0.5) * 0.3,
+      );
+      addSegment(bp, next, 0.022 * (1 - s * 0.15), coreMat);
+      addSegment(bp, next, 0.075 * (1 - s * 0.15), haloMat);
+      bp = next;
+    }
+  }
+
+  const update = (timeSec: number, flashAmount: number): void => {
+    const active = flashAmount > 0.08;
+    group.visible = active;
+    if (!active) return;
+    // Rapid micro-flicker during strike
+    const flicker = 0.72 + Math.sin(timeSec * 92.0) * 0.28;
+    coreMat.opacity = Math.min(1, flashAmount * 1.15 * flicker);
+    haloMat.opacity = Math.min(0.85, flashAmount * 0.72 * flicker);
+    group.rotation.y = Math.sin(Math.floor(timeSec * 6.0) * 1.7) * 0.28;
+  };
+
+  return {
+    group,
+    update,
+    dispose: () => {
+      for (const g of geos) g.dispose();
+      coreMat.dispose();
+      haloMat.dispose();
+    },
+  };
+}
+
+/**
+ * Diagonal motion-streaked storm rain blades layered in 3D space (richer & sharper than dots).
+ */
+export function createDiagonalRainStreaks(
+  count = 190,
+  area = 10.5,
+  height = 7.5,
+  color: THREE.ColorRepresentation = 0xa9c8e6,
+): { group: THREE.Group; update: (t: number) => void; dispose: () => void } {
+  const rng = makeRng(2029);
+  const group = new THREE.Group();
+  const geo = new THREE.PlaneGeometry(0.016, 0.58);
+  const mat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.48,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const inst = new THREE.InstancedMesh(geo, mat, count);
+  const seeds: Array<{ x: number; y: number; z: number; spd: number; len: number }> = [];
+  for (let i = 0; i < count; i++) {
+    seeds.push({
+      x: (rng() - 0.5) * area,
+      y: rng() * height,
+      z: (rng() - 0.5) * area,
+      spd: 7.5 + rng() * 4.5,
+      len: 0.65 + rng() * 0.85,
+    });
+  }
+  group.add(inst);
+
+  const dummy = new THREE.Object3D();
+  const update = (t: number): void => {
+    for (let i = 0; i < count; i++) {
+      const s = seeds[i]!;
+      const y = ((s.y - t * s.spd) % height + height) % height;
+      const xDrift = ((s.x - t * s.spd * 0.24) % area + area) % area - area * 0.5;
+      dummy.position.set(xDrift, y, s.z);
+      dummy.rotation.set(0, 0, -0.22);
+      dummy.scale.set(1, s.len, 1);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+  };
+
+  return {
+    group,
+    update,
+    dispose: () => {
+      geo.dispose();
+      mat.dispose();
+    },
+  };
+}
+
+/**
+ * Wind-blown sand/soil/ash grit particles drifting sideways across solstice mud, storm gusts, and dice sand.
+ */
+export function createDriftingGritParticles(
+  count = 110,
+  color: THREE.ColorRepresentation = 0xb8ad8e,
+  seed = 4099,
+): { points: THREE.Points; update: (t: number, windSpeed?: number) => void; dispose: () => void } {
+  const rng = makeRng(seed);
+  const pos = new Float32Array(count * 3);
+  const base = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const x = (rng() - 0.5) * 9.5;
+    const y = 0.04 + rng() * 2.4;
+    const z = (rng() - 0.5) * 9.5;
+    pos[i * 3] = base[i * 3] = x;
+    pos[i * 3 + 1] = base[i * 3 + 1] = y;
+    pos[i * 3 + 2] = base[i * 3 + 2] = z;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    color,
+    size: 0.028,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+  });
+  const points = new THREE.Points(geo, mat);
+
+  const update = (t: number, windSpeed = 1.8): void => {
+    const attr = geo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < count; i++) {
+      const bx = base[i * 3]!;
+      const by = base[i * 3 + 1]!;
+      const bz = base[i * 3 + 2]!;
+      const x = ((bx + t * windSpeed * (0.7 + (i % 5) * 0.14)) % 9.5 + 9.5) % 9.5 - 4.75;
+      const y = by + Math.sin(t * 2.1 + i * 0.9) * 0.16;
+      const z = bz + Math.cos(t * 1.4 + i * 0.6) * 0.24;
+      attr.setXYZ(i, x, Math.max(0.03, y), z);
+    }
+    attr.needsUpdate = true;
+  };
+
+  return {
+    points,
+    update,
+    dispose: () => {
+      geo.dispose();
+      mat.dispose();
+    },
+  };
+}

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { solveSpringDamper1D } from '../core/physics.ts';
+import { createVerletClothMesh } from '../engine/physicsSim.ts';
 import {
   attachInkOutline,
   createPs1CelMaterial,
@@ -8,11 +10,18 @@ import type { PoseName } from '../engine/timeline.ts';
 import {
   computeWalkCycle,
   easeOvershoot,
-  stepTimeFps,
   type PresenterAct,
   type PresenterExpression,
 } from './acting.ts';
-import { buildLoftedGeometry, remapHeadFaceUvs, type LoftRing } from './loftGeometry.ts';
+import {
+  countTriangles,
+  sculptAlongSpline,
+  sculptEarGeometry,
+  sculptFeminineHeadGeometry,
+  sculptHandGroup,
+  sculptLoft,
+  type SculptRing,
+} from './meshSculpt.ts';
 import type { Ps1ActorRig } from './actorRig.ts';
 
 interface PoseAngles {
@@ -30,91 +39,42 @@ interface PoseAngles {
   rElbowX: number;
 }
 
-/** Expressive feminine silhouettes (graceful outward open-palm paddle-hand gestures, natural hip sway). */
 const POSES: Record<PoseName, PoseAngles> = {
   idle: {
-    torsoX: 0.02,
-    torsoY: -0.05,
-    torsoZ: -0.03,
-    hipZ: 0.055,
-    headX: 0.015,
-    headZ: 0.035,
-    lShoulderX: 0.04,
-    lShoulderZ: -0.26,
-    lElbowX: -0.22,
-    rShoulderX: -0.04,
-    rShoulderZ: 0.28,
-    rElbowX: -0.32,
+    torsoX: 0.02, torsoY: -0.05, torsoZ: -0.025, hipZ: 0.055,
+    headX: 0.01, headZ: 0.035,
+    lShoulderX: 0.04, lShoulderZ: -0.22, lElbowX: -0.24,
+    rShoulderX: -0.04, rShoulderZ: 0.24, rElbowX: -0.32,
   },
   explain: {
-    torsoX: 0.03,
-    torsoY: 0.04,
-    torsoZ: -0.02,
-    hipZ: 0.045,
-    headX: -0.015,
-    headZ: 0.035,
-    lShoulderX: -0.28,
-    lShoulderZ: -0.36,
-    lElbowX: -0.64,
-    rShoulderX: -0.44,
-    rShoulderZ: 0.42,
-    rElbowX: -0.78,
+    torsoX: 0.03, torsoY: 0.04, torsoZ: -0.02, hipZ: 0.048,
+    headX: -0.015, headZ: 0.032,
+    lShoulderX: -0.32, lShoulderZ: -0.34, lElbowX: -0.68,
+    rShoulderX: -0.46, rShoulderZ: 0.4, rElbowX: -0.82,
   },
   point: {
-    torsoX: 0.04,
-    torsoY: 0.16,
-    torsoZ: -0.03,
-    hipZ: 0.04,
-    headX: -0.02,
-    headZ: -0.035,
-    lShoulderX: 0.04,
-    lShoulderZ: -0.30,
-    lElbowX: -0.28,
-    rShoulderX: -1.08,
-    rShoulderZ: 0.44,
-    rElbowX: -0.18,
+    torsoX: 0.04, torsoY: 0.14, torsoZ: -0.025, hipZ: 0.042,
+    headX: -0.018, headZ: -0.03,
+    lShoulderX: 0.06, lShoulderZ: -0.26, lElbowX: -0.28,
+    rShoulderX: -1.12, rShoulderZ: 0.42, rElbowX: -0.16,
   },
   thinking: {
-    torsoX: 0.06,
-    torsoY: -0.06,
-    torsoZ: 0.03,
-    hipZ: -0.04,
-    headX: 0.05,
-    headZ: 0.08,
-    lShoulderX: -0.14,
-    lShoulderZ: -0.34,
-    lElbowX: -0.72,
-    rShoulderX: -0.82,
-    rShoulderZ: 0.18,
-    rElbowX: -1.28,
+    torsoX: 0.055, torsoY: -0.06, torsoZ: 0.028, hipZ: -0.04,
+    headX: 0.045, headZ: 0.075,
+    lShoulderX: -0.14, lShoulderZ: -0.32, lElbowX: -0.74,
+    rShoulderX: -0.84, rShoulderZ: 0.18, rElbowX: -1.26,
   },
   surprised: {
-    torsoX: -0.06,
-    torsoY: 0.0,
-    torsoZ: 0.0,
-    hipZ: 0.0,
-    headX: -0.06,
-    headZ: -0.02,
-    lShoulderX: -0.48,
-    lShoulderZ: -0.52,
-    lElbowX: -0.82,
-    rShoulderX: -0.48,
-    rShoulderZ: 0.52,
-    rElbowX: -0.82,
+    torsoX: -0.06, torsoY: 0.0, torsoZ: 0.0, hipZ: 0.0,
+    headX: -0.055, headZ: -0.02,
+    lShoulderX: -0.5, lShoulderZ: -0.5, lElbowX: -0.82,
+    rShoulderX: -0.5, rShoulderZ: 0.5, rElbowX: -0.82,
   },
   excited: {
-    torsoX: 0.03,
-    torsoY: 0.06,
-    torsoZ: -0.03,
-    hipZ: 0.05,
-    headX: -0.04,
-    headZ: 0.05,
-    lShoulderX: -0.78,
-    lShoulderZ: -0.56,
-    lElbowX: -0.58,
-    rShoulderX: -0.86,
-    rShoulderZ: 0.56,
-    rElbowX: -0.54,
+    torsoX: 0.03, torsoY: 0.06, torsoZ: -0.028, hipZ: 0.052,
+    headX: -0.04, headZ: 0.045,
+    lShoulderX: -0.76, lShoulderZ: -0.52, lElbowX: -0.6,
+    rShoulderX: -0.84, rShoulderZ: 0.52, rElbowX: -0.56,
   },
 };
 
@@ -132,138 +92,246 @@ function lerp(a: number, b: number, t: number): number {
 }
 
 /**
- * Generates an asymmetric lofted feminine leg with diamond calf flare
- * (outer X bulges sharply just below knee, then tapers sharply to slender ankle).
+ * Crisp 256x256 painterly-pixel feminine gothic face canvas:
+ * Luminous cool-grey skin (#bab7be), subtle blush/contour, delicate freckles across nose/cheeks,
+ * large almond cat-eyes with eyeliner wings, crisp white sclera, obsidian iris + specular catchlight,
+ * 3-stepped outer lower lashes, eyelid crease, expressive brows, 6 expressions & 4 lip-sync mouths.
  */
-function buildDiamondLegGeometry(side: -1 | 1): THREE.BufferGeometry {
-  const rings: Array<{ y: number; rx: number; rz: number; ox: number; oz: number; flareOut: number }> = [
-    { y: -0.63, rx: 0.028, rz: 0.031, ox: 0.0, oz: 0.0, flareOut: 0.0 },       // Slender ankle
-    { y: -0.52, rx: 0.038, rz: 0.042, ox: side * 0.008, oz: -0.006, flareOut: 0.01 },
-    { y: -0.40, rx: 0.056, rz: 0.058, ox: side * 0.022, oz: -0.012, flareOut: 0.028 }, // Diamond calf peak!
-    { y: -0.32, rx: 0.046, rz: 0.049, ox: side * 0.002, oz: 0.006, flareOut: 0.004 },  // Knee pinch
-    { y: -0.18, rx: 0.058, rz: 0.062, ox: -side * 0.006, oz: 0.0, flareOut: 0.0 },     // Feminine thigh
-    { y: -0.02, rx: 0.066, rz: 0.070, ox: -side * 0.008, oz: 0.0, flareOut: 0.0 },     // Upper thigh inside dress
+function paintFeminineFace256(
+  ctx: CanvasRenderingContext2D,
+  expr: PresenterExpression,
+  mouthStage: 0 | 1 | 2 | 3,
+  blink: boolean,
+): void {
+  const W = 256;
+  const H = 256;
+  ctx.clearRect(0, 0, W, H);
+
+  // Luminous pale cool-grey base (NEVER muddy brown!)
+  ctx.fillStyle = '#bab7be';
+  ctx.fillRect(0, 0, W, H);
+
+  // Soft painterly top-hair drop shadow across forehead
+  const fhGrad = ctx.createLinearGradient(0, 0, 0, 82);
+  fhGrad.addColorStop(0, '#8d8895');
+  fhGrad.addColorStop(1, 'rgba(141, 136, 149, 0)');
+  ctx.fillStyle = fhGrad;
+  ctx.fillRect(0, 0, W, 82);
+
+  // Soft cool-violet cheek & temple contour
+  const cheekL = ctx.createRadialGradient(54, 158, 6, 54, 158, 42);
+  cheekL.addColorStop(0, 'rgba(164, 130, 146, 0.34)');
+  cheekL.addColorStop(1, 'rgba(164, 130, 146, 0)');
+  ctx.fillStyle = cheekL;
+  ctx.fillRect(10, 116, 88, 84);
+
+  const cheekR = ctx.createRadialGradient(202, 158, 6, 202, 158, 42);
+  cheekR.addColorStop(0, 'rgba(164, 130, 146, 0.34)');
+  cheekR.addColorStop(1, 'rgba(164, 130, 146, 0)');
+  ctx.fillStyle = cheekR;
+  ctx.fillRect(158, 116, 88, 84);
+
+  // Soft chin under-shadow
+  const chinGrad = ctx.createRadialGradient(128, 232, 8, 128, 232, 56);
+  chinGrad.addColorStop(0, 'rgba(116, 112, 124, 0.35)');
+  chinGrad.addColorStop(1, 'rgba(116, 112, 124, 0)');
+  ctx.fillStyle = chinGrad;
+  ctx.fillRect(68, 190, 120, 66);
+
+  // Delicate scattered freckles across nose bridge & cheeks
+  ctx.fillStyle = 'rgba(122, 102, 108, 0.65)';
+  const freckles: Array<[number, number, number]> = [
+    [94, 148, 2], [102, 144, 2], [84, 154, 2], [110, 150, 1.5], [76, 148, 1.5],
+    [162, 148, 2], [154, 144, 2], [172, 154, 2], [146, 150, 1.5], [180, 148, 1.5],
+    [122, 146, 1.5], [134, 145, 1.5], [128, 150, 1.5],
   ];
-
-  const segments = 8;
-  const cols = segments + 1;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  const minY = rings[0]!.y;
-  const height = rings[rings.length - 1]!.y - minY;
-
-  for (let r = 0; r < rings.length; r++) {
-    const ring = rings[r]!;
-    const v = (ring.y - minY) / height;
-    for (let s = 0; s <= segments; s++) {
-      const u = s / segments;
-      const angle = (u - 0.5) * Math.PI * 2;
-      const sinA = Math.sin(angle);
-      const cosA = Math.cos(angle);
-      // Push outer calf vertices outward sharply for the iconic Y2K diamond leg flare
-      const isOuter = sinA * side > 0.25;
-      const x = ring.ox + sinA * ring.rx + (isOuter ? side * ring.flareOut * Math.abs(sinA) : 0);
-      const z = ring.oz + cosA * ring.rz;
-      positions.push(x, ring.y, z);
-      uvs.push(u, v);
-    }
+  for (const [fx, fy, fr] of freckles) {
+    ctx.fillRect(fx, fy, fr, fr);
   }
 
-  for (let r = 0; r < rings.length - 1; r++) {
-    for (let s = 0; s < segments; s++) {
-      const a = r * cols + s;
-      const b = a + 1;
-      const c = (r + 1) * cols + s;
-      const d = c + 1;
-      indices.push(a, b, d, a, d, c);
-    }
+  // Subtle sculpted nose bridge highlight + soft tip shadow
+  ctx.fillStyle = 'rgba(232, 230, 236, 0.45)';
+  ctx.fillRect(125, 114, 6, 36);
+  ctx.fillStyle = '#8b8594';
+  ctx.beginPath();
+  ctx.ellipse(128, 158, 9, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#6c6674';
+  ctx.fillRect(121, 158, 3, 2);
+  ctx.fillRect(132, 158, 3, 2);
+
+  // Expression-driven brow & iris offsets
+  let browTiltL = 0;
+  let browTiltR = 0;
+  let browY = 86;
+  let pupilX = 0;
+  let eyeOpenScale = 1;
+  if (expr === 'suspicious') {
+    browTiltL = 6; browTiltR = -4; browY = 90; eyeOpenScale = 0.72;
+  } else if (expr === 'frown') {
+    browTiltL = 8; browTiltR = -8; browY = 91; eyeOpenScale = 0.85;
+  } else if (expr === 'wide-shock') {
+    browTiltL = -5; browTiltR = 5; browY = 76; eyeOpenScale = 1.18;
+  } else if (expr === 'side-glance') {
+    pupilX = 7; eyeOpenScale = 0.88;
+  } else if (expr === 'intense') {
+    browTiltL = 10; browTiltR = -10; browY = 93; eyeOpenScale = 0.78;
   }
 
-  const centerBot = positions.length / 3;
-  positions.push(rings[0]!.ox, rings[0]!.y, rings[0]!.oz);
-  uvs.push(0.5, 0);
-  for (let s = 0; s < segments; s++) indices.push(centerBot, s + 1, s);
+  const drawEye = (cx: number, cy: number, side: -1 | 1): void => {
+    const tilt = side < 0 ? browTiltL : browTiltR;
 
-  const last = rings[rings.length - 1]!;
-  const baseRow = (rings.length - 1) * cols;
-  const centerTop = positions.length / 3;
-  positions.push(last.ox, last.y, last.oz);
-  uvs.push(0.5, 1);
-  for (let s = 0; s < segments; s++) indices.push(centerTop, baseRow + s, baseRow + s + 1);
+    // Delicate feminine eyebrow
+    ctx.strokeStyle = '#18141c';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - 26, browY + (side < 0 ? -2 : tilt * 0.6));
+    ctx.quadraticCurveTo(cx, browY - 8 + tilt * 0.25, cx + 26, browY + (side < 0 ? tilt * 0.6 : -2));
+    ctx.stroke();
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
+    if (blink) {
+      // Closed graceful winged lash line
+      ctx.strokeStyle = '#120e16';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(cx - 24, cy + 4);
+      ctx.quadraticCurveTo(cx, cy + 12, cx + 24, cy + 4);
+      ctx.stroke();
+      return;
+    }
 
-/** 8-sided tapered feminine head with delicate pointed chin & soft angled cheekbones. */
-function buildGothicFemaleHeadGeometry(): THREE.BufferGeometry {
-  const rings: LoftRing[] = [
-    { y: -0.132, rx: 0.028, rz: 0.032, oz: 0.034, frontScale: 1.18, backScale: 0.65 }, // Delicate pointed chin
-    { y: -0.098, rx: 0.068, rz: 0.070, oz: 0.020, frontScale: 1.12, backScale: 0.85, frontTaperX: 0.28 },
-    { y: -0.048, rx: 0.104, rz: 0.102, oz: 0.008, frontScale: 1.08, backScale: 0.94, frontTaperX: 0.14 }, // Soft cheekbones
-    { y: 0.008, rx: 0.118, rz: 0.116, oz: 0.002, frontScale: 1.06, backScale: 1.02, frontTaperX: 0.04 },
-    { y: 0.064, rx: 0.120, rz: 0.122, oz: -0.004, frontScale: 1.04, backScale: 1.08 }, // Rounded cranium
-    { y: 0.112, rx: 0.106, rz: 0.114, oz: -0.008, frontScale: 0.98, backScale: 1.08 },
-    { y: 0.148, rx: 0.066, rz: 0.076, oz: -0.010, frontScale: 0.92, backScale: 1.0 },
-    { y: 0.162, rx: 0.020, rz: 0.024, oz: -0.012 },
-  ];
-  const geo = buildLoftedGeometry(rings, 8, true, true);
-  // Subtle nose bridge peak centered along +Z seam
-  const pos = geo.getAttribute('position');
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    if (z > 0.08 && Math.abs(x) < 0.024 && y > -0.045 && y < 0.025) {
-      pos.setZ(i, z + 0.016);
+    const eh = Math.round(20 * eyeOpenScale);
+    // Soft eyelid crease
+    ctx.strokeStyle = 'rgba(110, 102, 118, 0.75)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 20, cy - eh - 5);
+    ctx.quadraticCurveTo(cx, cy - eh - 10, cx + 20, cy - eh - 5);
+    ctx.stroke();
+
+    // Crisp almond sclera
+    ctx.save();
+    ctx.fillStyle = '#eceaf0';
+    ctx.beginPath();
+    ctx.moveTo(cx - 24, cy + 2);
+    ctx.quadraticCurveTo(cx, cy - eh, cx + 24, cy + 1);
+    ctx.quadraticCurveTo(cx, cy + eh * 0.78, cx - 24, cy + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.clip();
+
+    // Deep obsidian-slate iris + upper rim gradient
+    const ix = cx + pupilX;
+    const iy = cy + 1;
+    const ir = 12.5;
+    const irisGrad = ctx.createRadialGradient(ix, iy - 3, 2, ix, iy, ir);
+    irisGrad.addColorStop(0, '#0f0c14');
+    irisGrad.addColorStop(0.6, '#231c2e');
+    irisGrad.addColorStop(1, '#4c3f5c');
+    ctx.fillStyle = irisGrad;
+    ctx.beginPath();
+    ctx.arc(ix, iy, ir, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Upper iris shadow under lashes
+    ctx.fillStyle = 'rgba(12, 9, 16, 0.55)';
+    ctx.fillRect(ix - ir, iy - ir, ir * 2, 7);
+
+    // Signature crisp white specular catchlight dot + secondary tiny glint
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(ix - 4.5, iy - 4.5, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(ix + 4.5, iy + 5.5, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Winged gothic upper eyeliner + upper lash thickness
+    ctx.strokeStyle = '#0e0a12';
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - 24, cy + 2);
+    ctx.quadraticCurveTo(cx, cy - eh - 2, cx + 24, cy + 1);
+    ctx.stroke();
+
+    // Cat-eye outer wing flick
+    ctx.beginPath();
+    ctx.lineWidth = 4;
+    if (side < 0) {
+      ctx.moveTo(cx - 22, cy + 1);
+      ctx.lineTo(cx - 32, cy - 6);
+    } else {
+      ctx.moveTo(cx + 22, cy + 1);
+      ctx.lineTo(cx + 32, cy - 6);
+    }
+    ctx.stroke();
+
+    // 3 stepped crisp outer lower lashes (signature Y2K/PS1 gothic detail!)
+    ctx.fillStyle = '#120e16';
+    for (let k = 0; k < 3; k++) {
+      const lx = side < 0 ? cx - 18 + k * 5 : cx + 15 - k * 5;
+      const ly = cy + Math.round(eh * 0.55) + 1;
+      ctx.fillRect(lx, ly, 2.5, 4 + (2 - k));
+    }
+  };
+
+  drawEye(84, 118, -1);
+  drawEye(172, 118, 1);
+
+  // Refined gothic plum-mauve lips supporting 4 natural lip-sync mouth shapes
+  const my = 188;
+  ctx.lineCap = 'round';
+  if (mouthStage === 0) {
+    // Closed poised neutral-subtle smile
+    ctx.fillStyle = '#734f61';
+    ctx.beginPath();
+    ctx.moveTo(106, my);
+    ctx.quadraticCurveTo(120, my - 6, 128, my - 3);
+    ctx.quadraticCurveTo(136, my - 6, 150, my);
+    ctx.quadraticCurveTo(128, my + 8, 106, my);
+    ctx.fill();
+    ctx.strokeStyle = '#2d1c26';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(105, my);
+    ctx.quadraticCurveTo(128, my + (expr === 'frown' ? -2 : 2.5), 151, my);
+    ctx.stroke();
+    // Subtle lower lip gloss highlight
+    ctx.fillStyle = 'rgba(232, 212, 222, 0.45)';
+    ctx.fillRect(122, my + 3, 12, 2);
+  } else {
+    const openH = mouthStage === 1 ? 7 : mouthStage === 2 ? 12 : 17;
+    const openW = mouthStage === 1 ? 18 : mouthStage === 2 ? 21 : 23;
+    ctx.fillStyle = '#754e61';
+    ctx.beginPath();
+    ctx.ellipse(128, my + 2, openW + 3, openH + 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#21131b';
+    ctx.beginPath();
+    ctx.ellipse(128, my + 2, openW, openH, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp hint of upper teeth + subtle rose tongue
+    if (mouthStage >= 2) {
+      ctx.fillStyle = '#dfd9de';
+      ctx.fillRect(114, my - openH + 3, 28, 4);
+      ctx.fillStyle = '#99586a';
+      ctx.beginPath();
+      ctx.ellipse(128, my + openH - 2, 11, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
-  geo.computeVertexNormals();
-  return remapHeadFaceUvs(geo);
-}
-
-/** Flat low-poly iconic paddle/mitten hand (4-finger blade + separate jutting thumb). */
-function buildPaddleHand(
-  side: -1 | 1,
-  mat: THREE.Material,
-  track: <T extends { dispose: () => void }>(item: T) => T,
-  trackOutline: (m: THREE.Mesh, t?: number) => void,
-): THREE.Group {
-  const handGroup = new THREE.Group();
-  const bladeGeo = track(new THREE.BoxGeometry(0.056, 0.088, 0.016));
-  // Taper fingertips subtly
-  const bp = bladeGeo.getAttribute('position');
-  for (let i = 0; i < bp.count; i++) {
-    if (bp.getY(i) < 0) {
-      bp.setX(i, bp.getX(i) * 0.78);
-    }
-  }
-  bladeGeo.computeVertexNormals();
-  const blade = new THREE.Mesh(bladeGeo, mat);
-  blade.position.y = -0.046;
-  blade.castShadow = true;
-  trackOutline(blade, 0.008);
-  handGroup.add(blade);
-
-  const thumbGeo = track(new THREE.BoxGeometry(0.018, 0.044, 0.014));
-  const thumb = new THREE.Mesh(thumbGeo, mat);
-  thumb.position.set(-side * 0.036, -0.026, 0.006);
-  thumb.rotation.z = side * 0.58;
-  thumb.castShadow = true;
-  trackOutline(thumb, 0.007);
-  handGroup.add(thumb);
-
-  return handGroup;
 }
 
 export interface PresenterV2Rig extends Ps1ActorRig {
-  setExpression(expression: PresenterExpression): void;
+  readonly triangleCount: number;
+  setExpression(expr: PresenterExpression): void;
   setAct(act: PresenterAct, timeSec: number, progress?: number): void;
+  setWalkVelocity(vx: number, vz: number): void;
   setEnvironment(env: {
     fogColor?: THREE.ColorRepresentation;
     fogDensity?: number;
@@ -273,704 +341,738 @@ export interface PresenterV2Rig extends Ps1ActorRig {
     bounceSkyColor?: THREE.ColorRepresentation;
     bounceGroundColor?: THREE.ColorRepresentation;
   }): void;
-  readonly expressions: readonly PresenterExpression[];
-  readonly metrics: { totalHeight: number; headRatio: number; headsTall: number };
 }
 
 /**
- * 1:1 Reverse-Engineered Gothic Y2K/PS1 FEMALE Presenter:
- * - Explicitly female stylized proportions (~5.3 heads tall, 1.65 units; head+hair ~19.4% of height)
- * - Sculpted 8-sided tapered-chin head + bob hair shell with straight bangs (left vertical notch!)
- *   and twin stacked sharp triangular lateral wing spikes on BOTH sides
- * - High halter-neck collar strap, bare narrow shoulders, sculpted 2-ring bust, narrow hourglass waist,
- *   bold angular hip flare & octagonal black mini-dress (#100f14 + #2a2830 bevel highlight)
- * - Flat low-poly paddle hands + asymmetric diamond-flare calves + heeled Mary-Jane block boots
- * - Clean cool-grey 2-band PS1 cel-shading (#b2afb5 lit / #85828a shadow), bold BackSide ink outlines (#08070a)
- * - 64x64 NearestFilter expressive face: almond cat eyes, stepped 3px lower outer lashes, freckles,
- *   blink/half-lidded/wide-shock eyelids, 6 live expressions, 4 crisp lip-sync mouths!
+ * High-Craft 1:1 Gothic FEMALE Presenter v3 (~5.3 heads stylized, 1.65 units tall, 4,500–9,500 smooth tris).
+ * Features:
+ * - Sculpted smooth feminine head (28 radial segs), cheeks, upturned nose, lips, ears
+ * - Multi-layer wing-spike bob hair with left-notched bangs & secondary-action spring pivots
+ * - Halter-neck collar strap, bare sloped shoulders, contoured bust, pinched hourglass waist
+ * - Mini-dress skirt driven by deterministic Verlet cloth simulation
+ * - Articulated sculpted feminine hands (thumb + 4 tapered fingers)
+ * - Signature stylized sculpted calf contours & heeled buckled gothic Mary-Jane shoes
+ * - Crisp 256x256 painterly-pixel face canvas (6 expressions, 4 lip-sync mouths, blinking)
+ * - Cool-grey luminous cel skin (#bab7be) + sleek thin ink outline (0.0085-0.0105)
  */
 export function createPresenterV2(): PresenterV2Rig {
   const group = new THREE.Group();
-  group.name = 'presenter_v2_female';
+  group.name = 'female_presenter_v3';
 
   const disposables: Array<{ dispose: () => void }> = [];
-  const celMaterials: THREE.ShaderMaterial[] = [];
+  const celMats: THREE.ShaderMaterial[] = [];
   const track = <T extends { dispose: () => void }>(item: T): T => {
     disposables.push(item);
     return item;
   };
-  const trackCel = (m: THREE.ShaderMaterial): THREE.ShaderMaterial => {
-    celMaterials.push(m);
-    return track(m);
-  };
-  const outlineMesh = (mesh: THREE.Mesh, thickness = 0.012): void => {
-    const o = attachInkOutline(mesh, thickness, [135, 240], 0x08070a);
-    track(o.material);
-  };
 
-  // Crisp cool-grey pale cel skin (#b2afb5 lit / #85828a shadow — NEVER muddy brown!)
-  const skinMat = trackCel(
+  // Shared materials (cool luminous pale skin, deep satin obsidian dress, glossy ink hair, sleek chrome buckle)
+  const skinMat = track(
     createPs1CelMaterial({
-      color: 0xb8b5bc,
-      shadowColor: 0x85828a,
+      color: 0xbab7be,
+      shadowColor: 0x8a8592,
+      celThreshold: 0.16,
+      celSoftness: 0.085,
       edgeWear: 0.14,
-      edgeWearColor: 0xd8d5dc,
-      cavityAo: 0.14,
-      sssColor: 0xcfc4c8,
-      sssStrength: 0.1,
-      bounceSkyColor: 0xb8c0cc,
-      bounceGroundColor: 0x26242c,
-      bounceIntensity: 0.12,
+      edgeWearColor: 0xe6e4ec,
+      cavityAo: 0.12,
+      sssColor: 0xe6d4da,
+      sssStrength: 0.14,
     }),
   );
+  celMats.push(skinMat);
 
-  // Octagonal black mini-dress (#100f14 with subtle dark-grey bevel highlights #2a2830)
-  const dressMat = trackCel(
-    createPs1CelMaterial({
-      color: 0x222029,
-      shadowColor: 0x0c0b10,
-      edgeWear: 0.24,
-      edgeWearColor: 0x43404e,
-      cavityAo: 0.22,
-      celThreshold: 0.18,
-    }),
-  );
-
-  // Jet-black bob hair shell with wing spikes
-  const hairMat = trackCel(
-    createPs1CelMaterial({
-      color: 0x16141c,
-      shadowColor: 0x070609,
-      edgeWear: 0.22,
-      edgeWearColor: 0x3b3847,
-      cavityAo: 0.16,
-    }),
-  );
-
-  const bootMat = trackCel(
-    createPs1CelMaterial({
-      color: 0x18161d,
-      shadowColor: 0x09080c,
-      edgeWear: 0.26,
-      edgeWearColor: 0x3e3b46,
-    }),
-  );
-
-  // Ultra-clean 64x64 NearestFilter feminine gothic face canvas
   const faceCanvas = document.createElement('canvas');
-  faceCanvas.width = 64;
-  faceCanvas.height = 64;
-  const fctx = faceCanvas.getContext('2d');
-  if (!fctx) throw new Error('Failed to acquire 2D canvas for presenterV2 face');
-  fctx.imageSmoothingEnabled = false;
-
+  faceCanvas.width = 256;
+  faceCanvas.height = 256;
+  const faceCtx = faceCanvas.getContext('2d')!;
   const faceTex = track(new THREE.CanvasTexture(faceCanvas));
-  faceTex.magFilter = THREE.NearestFilter;
-  faceTex.minFilter = THREE.NearestFilter;
-  faceTex.generateMipmaps = false;
-  faceTex.wrapS = THREE.ClampToEdgeWrapping;
-  faceTex.wrapT = THREE.ClampToEdgeWrapping;
+  faceTex.magFilter = THREE.LinearFilter;
+  faceTex.minFilter = THREE.LinearFilter;
   faceTex.colorSpace = THREE.SRGBColorSpace;
+  paintFeminineFace256(faceCtx, 'calm', 0, false);
+  faceTex.needsUpdate = true;
 
-  const faceMat = trackCel(
+  const faceMat = track(
     createPs1CelMaterial({
-      map: faceTex,
       color: 0xffffff,
-      shadowColor: 0xbebbc3,
-      edgeWear: 0.08,
-      edgeWearColor: 0xe6e3eb,
-      cavityAo: 0.08,
-      sssColor: 0xd0c8cc,
-      sssStrength: 0.08,
-      celThreshold: 0.15,
+      shadowColor: 0xd0cbd8,
+      map: faceTex,
+      celThreshold: 0.04,
+      celSoftness: 0.16,
+      edgeWear: 0.06,
+      cavityAo: 0.05,
     }),
   );
+  celMats.push(faceMat);
 
-  let lastFaceKey = '';
-  const drawFace = (
-    mouthFrame: number,
-    blinkMode: 0 | 1 | 2, // 0=open, 1=half-lid, 2=closed
-    expr: PresenterExpression,
-  ): void => {
-    const key = `${mouthFrame}|${blinkMode}|${expr}`;
-    if (key === lastFaceKey) return;
-    lastFaceKey = key;
-
-    // Clean cool-grey pale gothic skin base (#b2afb5)
-    fctx.fillStyle = '#b2afb5';
-    fctx.fillRect(0, 0, 64, 64);
-
-    // Subtle temple & jawline cool-shadow shading (#85828a)
-    fctx.fillStyle = '#9e9ba3';
-    fctx.fillRect(0, 0, 64, 6);
-    fctx.fillRect(0, 0, 4, 64);
-    fctx.fillRect(60, 0, 4, 64);
-    fctx.fillRect(10, 56, 44, 8);
-
-    // Soft cool rose-mauve cheek blush
-    fctx.fillStyle = '#a2929c';
-    fctx.fillRect(10, 34, 9, 4);
-    fctx.fillRect(45, 34, 9, 4);
-
-    // Subtle feminine brows shifted per expression
-    fctx.fillStyle = '#151218';
-    if (expr === 'wide-shock') {
-      fctx.fillRect(12, 16, 12, 2);
-      fctx.fillRect(40, 16, 12, 2);
-    } else if (expr === 'suspicious') {
-      fctx.fillRect(12, 20, 12, 2);
-      fctx.fillRect(40, 17, 11, 2);
-    } else if (expr === 'frown' || expr === 'intense') {
-      fctx.fillRect(12, 19, 6, 2);
-      fctx.fillRect(18, 21, 7, 2);
-      fctx.fillRect(46, 19, 6, 2);
-      fctx.fillRect(39, 21, 7, 2);
-    } else {
-      fctx.fillRect(12, 19, 10, 2);
-      fctx.fillRect(22, 20, 3, 1);
-      fctx.fillRect(42, 19, 10, 2);
-      fctx.fillRect(39, 20, 3, 1);
-    }
-
-    // Wide almond / cat-like black-rimmed eyes + stepped 3-pixel lower outer lashes
-    const eyeShiftX = expr === 'side-glance' ? 2 : 0;
-    const isClosed = blinkMode === 2;
-    const isHalf = blinkMode === 1 || expr === 'suspicious' || expr === 'intense';
-
-    if (isClosed) {
-      fctx.fillStyle = '#0e0c12';
-      fctx.fillRect(12, 28, 13, 2);
-      fctx.fillRect(39, 28, 13, 2);
-      // Tiny outer winged lash tips
-      fctx.fillRect(10, 27, 2, 2);
-      fctx.fillRect(52, 27, 2, 2);
-    } else {
-      const topY = isHalf ? 25 : expr === 'wide-shock' ? 21 : 23;
-      const eyeH = isHalf ? 6 : expr === 'wide-shock' ? 11 : 8;
-
-      // Crisp pale sclera
-      fctx.fillStyle = '#e7e5ea';
-      fctx.fillRect(13, topY + 1, 11, eyeH - 1);
-      fctx.fillRect(40, topY + 1, 11, eyeH - 1);
-
-      // Bold black upper cat-eye liner + upturned outer corner wing
-      fctx.fillStyle = '#0a080d';
-      fctx.fillRect(12, topY, 13, 2);
-      fctx.fillRect(10, topY - 1, 3, 2);
-      fctx.fillRect(39, topY, 13, 2);
-      fctx.fillRect(51, topY - 1, 3, 2);
-
-      // Dark slate-violet iris + black pupil
-      const pupilH = Math.max(4, eyeH - 2);
-      fctx.fillStyle = '#2d2938';
-      fctx.fillRect(16 + eyeShiftX, topY + 1, 6, pupilH);
-      fctx.fillRect(42 + eyeShiftX, topY + 1, 6, pupilH);
-      fctx.fillStyle = '#0a080c';
-      fctx.fillRect(18 + eyeShiftX, topY + 2, 3, Math.max(2, pupilH - 2));
-      fctx.fillRect(44 + eyeShiftX, topY + 2, 3, Math.max(2, pupilH - 2));
-
-      // Crisp twin white catchlights
-      fctx.fillStyle = '#ffffff';
-      fctx.fillRect(16 + eyeShiftX, topY + 2, 2, 2);
-      fctx.fillRect(42 + eyeShiftX, topY + 2, 2, 2);
-
-      // Signature stepped 3-pixel lower outer lashes!
-      const botY = topY + eyeH;
-      fctx.fillStyle = '#0d0b10';
-      fctx.fillRect(12, botY, 3, 1);
-      fctx.fillRect(11, botY + 1, 1, 1);
-      fctx.fillRect(15, botY, 2, 1);
-
-      fctx.fillRect(49, botY, 3, 1);
-      fctx.fillRect(52, botY + 1, 1, 1);
-      fctx.fillRect(47, botY, 2, 1);
-    }
-
-    // Tiny pixel nose-tip shadow
-    fctx.fillStyle = '#85828a';
-    fctx.fillRect(31, 37, 2, 2);
-    fctx.fillStyle = '#716e76';
-    fctx.fillRect(30, 39, 1, 1);
-    fctx.fillRect(33, 39, 1, 1);
-
-    // Delicate scattered pixel freckles across nose bridge & cheeks
-    fctx.fillStyle = '#7e7a84';
-    const freckles: Array<[number, number]> = [
-      [15, 36], [19, 37], [22, 35], [27, 34], [36, 34],
-      [41, 35], [44, 37], [48, 36], [17, 39], [46, 39],
-    ];
-    for (const [fx, fy] of freckles) fctx.fillRect(fx, fy, 1, 1);
-
-    // 4 crisp lip-sync mouths tailored to expression
-    if (mouthFrame === 0) {
-      fctx.fillStyle = '#4e3b44';
-      if (expr === 'frown' || expr === 'intense') {
-        fctx.fillRect(26, 47, 12, 1);
-        fctx.fillRect(25, 48, 2, 1);
-        fctx.fillRect(37, 48, 2, 1);
-      } else if (expr === 'wide-shock') {
-        fctx.fillRect(29, 46, 6, 4);
-        fctx.fillStyle = '#1b1116';
-        fctx.fillRect(30, 47, 4, 2);
-      } else {
-        fctx.fillRect(26, 46, 12, 2);
-        fctx.fillStyle = '#20141a';
-        fctx.fillRect(27, 47, 10, 1);
-      }
-    } else if (mouthFrame === 1) {
-      fctx.fillStyle = '#24141c';
-      fctx.fillRect(27, 45, 10, 4);
-      fctx.fillStyle = '#5c414d';
-      fctx.fillRect(26, 44, 12, 1);
-    } else if (mouthFrame === 2) {
-      fctx.fillStyle = '#24141c';
-      fctx.fillRect(25, 44, 14, 6);
-      fctx.fillStyle = '#d8d5dc';
-      fctx.fillRect(27, 45, 10, 1);
-      fctx.fillStyle = '#62424f';
-      fctx.fillRect(25, 43, 14, 1);
-    } else {
-      fctx.fillStyle = '#24141c';
-      fctx.fillRect(24, 43, 16, 8);
-      fctx.fillStyle = '#d8d5dc';
-      fctx.fillRect(27, 44, 10, 2);
-      fctx.fillStyle = '#754452';
-      fctx.fillRect(27, 49, 10, 2);
-    }
-
-    faceTex.needsUpdate = true;
-  };
-  drawFace(0, 0, 'calm');
-
-  // =========================================================================
-  // 1:1 FEMALE SKELETON & LOFTED ANATOMY (exact height 1.65m, ~5.3 heads tall)
-  // =========================================================================
-  const bodyPivot = new THREE.Group();
-  group.add(bodyPivot);
-
-  const makeLeg = (side: -1 | 1): THREE.Group => {
-    const hip = new THREE.Group();
-    hip.position.set(side * 0.088, 0.74, 0);
-
-    // Sculpted bare pale thigh -> angular knee -> sharp outward diamond calf flare -> slender ankle
-    const legGeo = track(buildDiamondLegGeometry(side));
-    const leg = new THREE.Mesh(legGeo, skinMat);
-    leg.castShadow = true;
-    leg.receiveShadow = true;
-    outlineMesh(leg, 0.011);
-    hip.add(leg);
-
-    // Chunky dark heeled Mary-Jane feminine block boot (flat at local y = -0.74 -> world y = 0!)
-    // 1) Black octagonal front toe cap
-    const toeCapGeo = track(
-      buildLoftedGeometry(
-        [
-          { y: -0.74, rx: 0.044, rz: 0.064, oz: 0.056, frontScale: 1.06 },
-          { y: -0.70, rx: 0.041, rz: 0.058, oz: 0.052, frontTaperX: 0.14 },
-          { y: -0.665, rx: 0.036, rz: 0.042, oz: 0.044 },
-        ],
-        8,
-      ),
-    );
-    const toeCap = new THREE.Mesh(toeCapGeo, bootMat);
-    toeCap.castShadow = true;
-    outlineMesh(toeCap, 0.008);
-    hip.add(toeCap);
-
-    // 2) Pale cool-grey top-of-foot skin peeking out between toe cap & ankle strap
-    const instepGeo = track(new THREE.BoxGeometry(0.052, 0.034, 0.052));
-    const instep = new THREE.Mesh(instepGeo, skinMat);
-    instep.position.set(0, -0.678, 0.006);
-    hip.add(instep);
-
-    // 3) Dark Mary-Jane ankle strap band
-    const strapGeo = track(
-      buildLoftedGeometry(
-        [
-          { y: -0.655, rx: 0.039, rz: 0.042, oz: 0.0 },
-          { y: -0.625, rx: 0.039, rz: 0.042, oz: 0.0 },
-        ],
-        8,
-      ),
-    );
-    const strap = new THREE.Mesh(strapGeo, bootMat);
-    outlineMesh(strap, 0.007);
-    hip.add(strap);
-
-    // 4) Distinct separated rear chunky block heel grounding cleanly at y = -0.74
-    const heelGeo = track(new THREE.BoxGeometry(0.054, 0.095, 0.056));
-    const heel = new THREE.Mesh(heelGeo, bootMat);
-    heel.position.set(0, -0.692, -0.024);
-    heel.castShadow = true;
-    outlineMesh(heel, 0.008);
-    hip.add(heel);
-
-    // Thin black sole connecting toe cap forward edge
-    const soleGeo = track(new THREE.BoxGeometry(0.072, 0.018, 0.072));
-    const sole = new THREE.Mesh(soleGeo, bootMat);
-    sole.position.set(0, -0.731, 0.05);
-    hip.add(sole);
-
-    return hip;
-  };
-  const leftLeg = makeLeg(-1);
-  const rightLeg = makeLeg(1);
-  bodyPivot.add(leftLeg, rightLeg);
-
-  // Continuous Lofted Feminine Mini-Dress Skirt & Angular Hip Flare (8-sided octagonal cut!)
-  const skirtGeo = track(
-    buildLoftedGeometry(
-      [
-        { y: 0.65, rx: 0.168, rz: 0.118, backScale: 1.18 }, // Mid-thigh octagonal mini-dress hem
-        { y: 0.77, rx: 0.172, rz: 0.116, backScale: 1.24, frontScale: 0.96 }, // Bold angular feminine hip flare
-        { y: 0.88, rx: 0.136, rz: 0.094, backScale: 1.12 },
-        { y: 0.96, rx: 0.096, rz: 0.072 }, // Narrow pinched hourglass waist ring 1
-      ],
-      8,
-    ),
+  const hairMat = track(
+    createPs1CelMaterial({
+      color: 0x16141d,
+      shadowColor: 0x09080c,
+      celThreshold: 0.25,
+      celSoftness: 0.06,
+      edgeWear: 0.26,
+      edgeWearColor: 0x565068,
+      cavityAo: 0.16,
+      side: THREE.DoubleSide,
+    }),
   );
-  const skirt = new THREE.Mesh(skirtGeo, dressMat);
-  skirt.castShadow = true;
-  skirt.receiveShadow = true;
-  outlineMesh(skirt, 0.012);
-  bodyPivot.add(skirt);
+  celMats.push(hairMat);
 
-  // Articulated Upper Body: narrow waist -> sculpted 2-ring bust -> bare sloped feminine shoulders
+  const dressMat = track(
+    createPs1CelMaterial({
+      color: 0x14131b,
+      shadowColor: 0x09080d,
+      celThreshold: 0.24,
+      celSoftness: 0.065,
+      edgeWear: 0.24,
+      edgeWearColor: 0x454252,
+      cavityAo: 0.18,
+      side: THREE.DoubleSide,
+    }),
+  );
+  celMats.push(dressMat);
+
+  const shoeMat = track(
+    createPs1CelMaterial({
+      color: 0x0f0e14,
+      shadowColor: 0x060508,
+      celThreshold: 0.22,
+      celSoftness: 0.05,
+      edgeWear: 0.34,
+      edgeWearColor: 0x6c687a,
+    }),
+  );
+  celMats.push(shoeMat);
+
+  const metalMat = track(
+    createPs1CelMaterial({
+      color: 0xc8cbd4,
+      shadowColor: 0x686c76,
+      edgeWear: 0.42,
+      edgeWearColor: 0xffffff,
+    }),
+  );
+  celMats.push(metalMat);
+
+  const addOutlined = (
+    parent: THREE.Object3D,
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    thickness = 0.0088,
+    name?: string,
+  ): THREE.Mesh => {
+    track(geo);
+    const mesh = new THREE.Mesh(geo, mat);
+    if (name) mesh.name = name;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    if (thickness > 0) {
+      const outline = attachInkOutline(mesh, thickness, [180, 320], 0x0a080e);
+      track(outline.material);
+    }
+    parent.add(mesh);
+    return mesh;
+  };
+
+  // === HIERARCHY ===
+  // Feet sit cleanly at y = 0. Hips at y = 0.80. Total height ~1.65 units (~5.3 heads).
+  const rootPelvis = new THREE.Group();
+  rootPelvis.position.y = 0.8;
+  group.add(rootPelvis);
+
+  // Lower pelvis / feminine hip core (smoothly sculpted inside skirt)
+  const hipGeo = sculptLoft(
+    [
+      { y: -0.09, rx: 0.118, rz: 0.095, bulgeBack: 0.014 },
+      { y: -0.01, rx: 0.132, rz: 0.104, bulgeBack: 0.022 },
+      { y: 0.08, rx: 0.106, rz: 0.088, bulgeBack: 0.008 },
+    ],
+    { radialSegments: 22, curveSubdivs: 2 },
+  );
+  addOutlined(rootPelvis, hipGeo, dressMat, 0.008, 'hips');
+
+  // === DETERMINISTIC VERLET CLOTH MINI-DRESS SKIRT ===
+  const skirtCloth = createVerletClothMesh(
+    {
+      cols: 20,
+      rows: 6,
+      restSpacingX: 0.04,
+      restSpacingY: 0.056,
+      gravity: -8.6,
+      damping: 0.89,
+      constraintIters: 4,
+      cylindricalRadius: 0.124,
+      flareOut: 0.068,
+      colliderRadius: 0.112,
+    },
+    dressMat,
+    'presenter_verlet_skirt',
+  );
+  skirtCloth.mesh.position.y = 0.04;
+  rootPelvis.add(skirtCloth.mesh);
+
+  // === UPPER TORSO: Pinched hourglass waist -> smoothly contoured feminine bust -> bare shoulders ===
   const torsoPivot = new THREE.Group();
-  torsoPivot.position.set(0, 0.95, 0);
-  bodyPivot.add(torsoPivot);
+  torsoPivot.position.y = 0.08;
+  rootPelvis.add(torsoPivot);
 
-  // Lower bodice (hourglass waist -> under-bust -> sculpted 2-ring bust!)
-  const bodiceGeo = track(
-    buildLoftedGeometry(
-      [
-        { y: -0.01, rx: 0.096, rz: 0.072 }, // Tight hourglass waist ring 2
-        { y: 0.06, rx: 0.104, rz: 0.078, frontScale: 1.05 }, // Ribcage taper
-        { y: 0.125, rx: 0.128, rz: 0.094, frontScale: 1.22, backScale: 0.94 }, // Bust lower ring (crisp underside)
-        { y: 0.195, rx: 0.138, rz: 0.106, frontScale: 1.42, backScale: 0.96 }, // Bust apex ring
-        { y: 0.245, rx: 0.120, rz: 0.084, frontScale: 1.10, backScale: 0.95 }, // Upper bodice bevel edge
-      ],
-      10,
-    ),
+  // Fitted gothic mini-dress bodice (waist -> underbust -> bust curve)
+  const bodiceRings: SculptRing[] = [
+    { y: -0.02, rx: 0.102, rz: 0.084, bulgeBack: 0.008 },
+    { y: 0.07, rx: 0.086, rz: 0.072, bulgeBack: 0.005 }, // Pinched hourglass waist!
+    { y: 0.15, rx: 0.098, rz: 0.08, bulgeFront: 0.008 },  // Crisp underbust taper
+    {
+      y: 0.23,
+      rx: 0.122,
+      rz: 0.098,
+      bulgeFront: 0.018,
+      mod: (sinT, cosT) => {
+        if (cosT < 0.1) return {};
+        // Twin smooth sculpted bust contours + delicate center valley
+        const left = Math.exp(-Math.pow((sinT + 0.44) / 0.32, 2));
+        const right = Math.exp(-Math.pow((sinT - 0.44) / 0.32, 2));
+        const valley = Math.exp(-Math.pow(sinT / 0.16, 2));
+        return { dz: (left + right) * 0.036 * cosT - valley * 0.012 * cosT };
+      },
+    },
+    { y: 0.305, rx: 0.118, rz: 0.086, bulgeFront: 0.006, pinchFront: 0.08 }, // Sweetheart neckline
+  ];
+  addOutlined(
+    torsoPivot,
+    sculptLoft(bodiceRings, { radialSegments: 26, curveSubdivs: 2 }),
+    dressMat,
+    0.009,
+    'bodice',
   );
-  const bodice = new THREE.Mesh(bodiceGeo, dressMat);
-  bodice.castShadow = true;
-  bodice.receiveShadow = true;
-  outlineMesh(bodice, 0.012);
-  torsoPivot.add(bodice);
 
-  // Bare pale chest/collarbone & narrow sloped feminine shoulders above mini-dress
-  const upperChestGeo = track(
-    buildLoftedGeometry(
-      [
-        { y: 0.23, rx: 0.116, rz: 0.078 },
-        { y: 0.285, rx: 0.134, rz: 0.072, frontScale: 0.96 }, // Bare narrow sloped feminine shoulders
-        { y: 0.325, rx: 0.056, rz: 0.048 }, // Clavicle-neck join
-      ],
-      8,
-    ),
+  // Bare narrow sloped feminine shoulders, décolletage & clavicle contour
+  const chestSkinRings: SculptRing[] = [
+    { y: 0.29, rx: 0.112, rz: 0.08 },
+    { y: 0.34, rx: 0.132, rz: 0.078, pinchBack: 0.04, bulgeFront: 0.004 },
+    { y: 0.382, rx: 0.114, rz: 0.068 }, // Narrow sloped feminine shoulders
+    { y: 0.415, rx: 0.056, rz: 0.054 }, // Collarbase transition
+  ];
+  addOutlined(
+    torsoPivot,
+    sculptLoft(chestSkinRings, { radialSegments: 24, curveSubdivs: 2 }),
+    skinMat,
+    0.0085,
+    'shoulders',
   );
-  const upperChest = new THREE.Mesh(upperChestGeo, skinMat);
-  upperChest.castShadow = true;
-  outlineMesh(upperChest, 0.010);
-  torsoPivot.add(upperChest);
 
-  // High halter-neck collar strap connecting black dress bodice smoothly up to slender neck
-  const collarStrapGeo = track(
-    buildLoftedGeometry(
+  // Halter-neck straps connecting sweetheart bodice up to choker collar
+  for (const s of [-1, 1] as const) {
+    const strapGeo = sculptAlongSpline(
       [
-        { y: 0.345, rx: 0.042, rz: 0.041 },
-        { y: 0.382, rx: 0.043, rz: 0.042 },
+        [s * 0.072, 0.295, 0.068],
+        [s * 0.062, 0.365, 0.062],
+        [s * 0.042, 0.432, 0.038],
       ],
-      8,
-    ),
+      [0.011, 0.01, 0.01],
+      { radialSegments: 8, lengthSegments: 8, flattenZ: 0.55 },
+    );
+    addOutlined(torsoPivot, strapGeo, dressMat, 0.004);
+  }
+
+  // Slender sculpted neck
+  const neckGeo = sculptLoft(
+    [
+      { y: 0.4, rx: 0.048, rz: 0.048 },
+      { y: 0.46, rx: 0.04, rz: 0.041 },
+      { y: 0.51, rx: 0.044, rz: 0.045 },
+    ],
+    { radialSegments: 20, curveSubdivs: 2 },
   );
-  const collarStrap = new THREE.Mesh(collarStrapGeo, dressMat);
-  outlineMesh(collarStrap, 0.009);
-  torsoPivot.add(collarStrap);
+  addOutlined(torsoPivot, neckGeo, skinMat, 0.008, 'neck');
 
-  const halterFront = new THREE.Mesh(track(new THREE.BoxGeometry(0.036, 0.14, 0.022)), dressMat);
-  halterFront.position.set(0, 0.29, 0.068);
-  halterFront.rotation.x = -0.32;
-  torsoPivot.add(halterFront);
+  // Gothic choker collar + subtle silver clasp
+  const chokerGeo = sculptLoft(
+    [
+      { y: 0.43, rx: 0.047, rz: 0.048 },
+      { y: 0.456, rx: 0.045, rz: 0.046 },
+    ],
+    { radialSegments: 20, curveSubdivs: 1 },
+  );
+  addOutlined(torsoPivot, chokerGeo, dressMat, 0.004, 'choker');
+  const clasp = addOutlined(
+    torsoPivot,
+    new THREE.TorusGeometry(0.012, 0.0032, 8, 14),
+    metalMat,
+    0.002,
+    'choker_clasp',
+  );
+  clasp.position.set(0, 0.436, 0.052);
 
-  // Subtle sternum bevel seam highlight
-  const sternumTrim = new THREE.Mesh(track(new THREE.BoxGeometry(0.012, 0.12, 0.012)), hairMat);
-  sternumTrim.position.set(0, 0.17, 0.144);
-  torsoPivot.add(sternumTrim);
+  // === SCULPTED FEMININE HEAD & MULTI-LAYER WING-SPIKE BOB HAIR ===
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 0.625, 0.004);
+  torsoPivot.add(headPivot);
 
-  // Bare slender tapered feminine arms + angular elbows + flared forearms + flat paddle hands!
-  const makeArm = (side: -1 | 1): { shoulder: THREE.Group; elbow: THREE.Group } => {
+  const headGeo = sculptFeminineHeadGeometry(28);
+  addOutlined(headPivot, headGeo, faceMat, 0.009, 'presenter_head');
+
+  // Subtle sculpted ear shells tucked neatly behind cheek hair
+  for (const s of [-1, 1] as const) {
+    const ear = addOutlined(headPivot, sculptEarGeometry(0.95), skinMat, 0.005);
+    ear.position.set(s * 0.142, -0.005, -0.018);
+    ear.rotation.y = s * -0.25;
+  }
+
+  // Smooth full domed crown hair cap (zero bald gaps from ANY angle!)
+  const crownGeo = sculptLoft(
+    [
+      { y: -0.14, rx: 0.132, rz: 0.115, oz: -0.072 }, // Dense nape bottom
+      { y: -0.05, rx: 0.158, rz: 0.142, oz: -0.056 },
+      { y: 0.04, rx: 0.17, rz: 0.162, oz: -0.026 },
+      { y: 0.125, rx: 0.162, rz: 0.158, oz: -0.018 },
+      { y: 0.175, rx: 0.124, rz: 0.122, oz: -0.016 },
+      { y: 0.198, rx: 0.052, rz: 0.054, oz: -0.016 },
+    ],
+    { radialSegments: 26, curveSubdivs: 2 },
+  );
+  addOutlined(headPivot, crownGeo, hairMat, 0.0095, 'hair_crown');
+
+  // Dense layered back bob hair locks curving gracefully into the nape
+  for (let i = -3; i <= 3; i++) {
+    const ang = (i / 3.4) * 0.85;
+    const xBase = Math.sin(ang) * 0.135;
+    const zBase = -Math.cos(ang) * 0.145 - 0.012;
+    const backLock = sculptAlongSpline(
+      [
+        [xBase * 0.85, 0.12, zBase * 0.92],
+        [xBase * 1.12, -0.02, zBase * 1.12],
+        [xBase * 1.05, -0.165, zBase * 1.02],
+        [xBase * 0.92, -0.225, zBase * 0.96],
+      ],
+      [0.046, 0.052, 0.038, 0.012],
+      { radialSegments: 10, lengthSegments: 8, flattenZ: 0.48 },
+    );
+    addOutlined(headPivot, backLock, hairMat, 0.006);
+  }
+
+  // Spring-pivoted STRAIGHT HORIZONTAL BANGS slightly above eyes (exposing full catchlight eyes & brows!)
+  const bangsPivot = new THREE.Group();
+  bangsPivot.position.set(0, 0.168, 0.088);
+  headPivot.add(bangsPivot);
+
+  const bangLeft = sculptAlongSpline(
+    [
+      [-0.125, 0.018, -0.02],
+      [-0.086, -0.028, 0.045],
+      [-0.068, -0.078, 0.064],
+    ],
+    [0.052, 0.052, 0.044],
+    { radialSegments: 12, lengthSegments: 6, flattenZ: 0.36 },
+  );
+  addOutlined(bangsPivot, bangLeft, hairMat, 0.0055, 'bangs_left');
+
+  // Narrow vertical notch right between x = -0.036 and x = -0.018 (slightly left of center!)
+  const bangRight = sculptAlongSpline(
+    [
+      [0.058, 0.022, 0.012],
+      [0.054, -0.028, 0.052],
+      [0.052, -0.078, 0.068],
+    ],
+    [0.088, 0.082, 0.072],
+    { radialSegments: 12, lengthSegments: 6, flattenZ: 0.32 },
+  );
+  addOutlined(bangsPivot, bangRight, hairMat, 0.0055, 'bangs_right');
+
+  // Twin sweeping A-line side locks flaring into TWO stacked crisp curved wing-tips on BOTH sides!
+  const leftWingPivot = new THREE.Group();
+  leftWingPivot.position.set(-0.138, 0.04, 0.024);
+  headPivot.add(leftWingPivot);
+
+  const rightWingPivot = new THREE.Group();
+  rightWingPivot.position.set(0.138, 0.04, 0.024);
+  headPivot.add(rightWingPivot);
+
+  for (const s of [-1, 1] as const) {
+    const wp = s < 0 ? leftWingPivot : rightWingPivot;
+    // Main cheek-framing lock + LOWER crisp outward curved wing-tip
+    const wingLow = sculptAlongSpline(
+      [
+        [0, 0.08, -0.02],
+        [s * 0.028, -0.06, 0.028],
+        [s * 0.058, -0.175, 0.018],
+        [s * 0.132, -0.215, -0.01], // Crisp flared outer tip!
+      ],
+      [0.048, 0.054, 0.042, 0.008],
+      { radialSegments: 12, lengthSegments: 10, flattenZ: 0.36 },
+    );
+    addOutlined(wp, wingLow, hairMat, 0.007, `hair_wing_low_${s < 0 ? 'L' : 'R'}`);
+
+    // UPPER stacked curved wing-tip pointing sharply outward
+    const wingHigh = sculptAlongSpline(
+      [
+        [s * 0.01, 0.04, -0.042],
+        [s * 0.052, -0.045, -0.028],
+        [s * 0.105, -0.092, -0.04],
+        [s * 0.162, -0.088, -0.055], // Stacked upper flare!
+      ],
+      [0.044, 0.042, 0.028, 0.006],
+      { radialSegments: 10, lengthSegments: 8, flattenZ: 0.32 },
+    );
+    addOutlined(wp, wingHigh, hairMat, 0.006, `hair_wing_high_${s < 0 ? 'L' : 'R'}`);
+  }
+
+  // === SLENDER SCULPTED ARMS & ARTICULATED HANDS (THUMB + 4 FINGERS) ===
+  const createArm = (side: -1 | 1) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.132, 0.278, 0);
+    shoulder.position.set(side * 0.145, 0.355, 0.0);
     torsoPivot.add(shoulder);
 
-    const upperGeo = track(
-      buildLoftedGeometry(
-        [
-          { y: -0.21, rx: 0.024, rz: 0.026 },
-          { y: -0.10, rx: 0.028, rz: 0.030 },
-          { y: -0.01, rx: 0.034, rz: 0.036 },
-          { y: 0.025, rx: 0.024, rz: 0.026, ox: -side * 0.008 },
-        ],
-        8,
-      ),
+    // Add smooth sphere cap at shoulder so arm connects seamlessly with torso
+    const shoulderCap = addOutlined(shoulder, new THREE.SphereGeometry(0.039, 14, 10), skinMat, 0.0065);
+    shoulderCap.position.set(0, -0.005, 0);
+
+    const upperGeo = sculptLoft(
+      [
+        { y: -0.24, rx: 0.026, rz: 0.027 },
+        { y: -0.14, rx: 0.032, rz: 0.034 },
+        { y: -0.04, rx: 0.038, rz: 0.039 },
+        { y: 0.015, rx: 0.035, rz: 0.035 },
+      ],
+      { radialSegments: 16, curveSubdivs: 2 },
     );
-    const upper = new THREE.Mesh(upperGeo, skinMat);
-    upper.castShadow = true;
-    outlineMesh(upper, 0.009);
-    shoulder.add(upper);
+    addOutlined(shoulder, upperGeo, skinMat, 0.0075);
 
     const elbow = new THREE.Group();
-    elbow.position.set(0, -0.20, 0);
+    elbow.position.set(0, -0.24, 0);
     shoulder.add(elbow);
 
-    // Slightly flared forearm classic PS1 silhouette
-    const foreGeo = track(
-      buildLoftedGeometry(
-        [
-          { y: -0.195, rx: 0.022, rz: 0.022 },
-          { y: -0.10, rx: 0.031, rz: 0.032 },
-          { y: 0.015, rx: 0.026, rz: 0.027 },
-        ],
-        8,
-      ),
+    const foreGeo = sculptLoft(
+      [
+        { y: -0.23, rx: 0.02, rz: 0.021 }, // Delicate slender wrist
+        { y: -0.13, rx: 0.028, rz: 0.029 },
+        { y: -0.02, rx: 0.027, rz: 0.028 },
+        { y: 0.01, rx: 0.025, rz: 0.026 },
+      ],
+      { radialSegments: 16, curveSubdivs: 2 },
     );
-    const fore = new THREE.Mesh(foreGeo, skinMat);
-    fore.castShadow = true;
-    outlineMesh(fore, 0.009);
-    elbow.add(fore);
+    addOutlined(elbow, foreGeo, skinMat, 0.007);
 
-    const hand = buildPaddleHand(side, skinMat, track, outlineMesh);
-    hand.position.y = -0.195;
+    const hand = sculptHandGroup(side, skinMat, {
+      slender: true,
+      curl: 0.2,
+      registerGeo: (g) => {
+        track(g);
+        return g;
+      },
+    });
+    hand.position.set(0, -0.225, 0);
+    // Collect hand meshes first so attaching outline children doesn't recurse during traverse
+    const handMeshes: THREE.Mesh[] = [];
+    hand.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) handMeshes.push(obj);
+    });
+    for (const obj of handMeshes) {
+      const o = attachInkOutline(obj, 0.0018, [180, 320], 0x0a080e);
+      track(o.material);
+    }
     elbow.add(hand);
 
     return { shoulder, elbow };
   };
-  const leftArm = makeArm(-1);
-  const rightArm = makeArm(1);
 
-  // Slender 6-sided feminine neck
-  const neckGeo = track(
-    buildLoftedGeometry(
+  const leftArm = createArm(-1);
+  const rightArm = createArm(1);
+
+  // === ICONIC SCULPTED FEMININE LEGS & HEELED GOTHIC MARY-JANE SHOES ===
+  const createLeg = (side: -1 | 1) => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.068, -0.055, 0);
+    rootPelvis.add(hip);
+
+    const thighGeo = sculptLoft(
       [
-        { y: 0.315, rx: 0.037, rz: 0.036 },
-        { y: 0.375, rx: 0.033, rz: 0.032 },
-        { y: 0.435, rx: 0.036, rz: 0.035 },
+        { y: -0.35, rx: 0.046, rz: 0.048, oz: 0.006 }, // Graceful knee
+        { y: -0.22, rx: 0.058, rz: 0.062 },
+        { y: -0.08, rx: 0.072, rz: 0.076 },
+        { y: 0.02, rx: 0.076, rz: 0.08 },
       ],
-      6,
-    ),
-  );
-  const neck = new THREE.Mesh(neckGeo, skinMat);
-  outlineMesh(neck, 0.009);
-  torsoPivot.add(neck);
+      { radialSegments: 20, curveSubdivs: 2 },
+    );
+    addOutlined(hip, thighGeo, skinMat, 0.0085);
 
-  // Sculpted 8-sided head (~19.4% of 1.65m total height!)
-  const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.515, 0.012);
-  torsoPivot.add(headPivot);
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.35, 0);
+    hip.add(knee);
 
-  const headGeo = track(buildGothicFemaleHeadGeometry());
-  const headMesh = new THREE.Mesh(headGeo, faceMat);
-  headMesh.castShadow = true;
-  outlineMesh(headMesh, 0.013);
-  headPivot.add(headMesh);
+    const kneeCap = addOutlined(knee, new THREE.SphereGeometry(0.046, 14, 10), skinMat, 0.0065);
+    kneeCap.position.set(0, 0.005, 0.003);
 
-  // =========================================================================
-  // SEPARATE JET-BLACK BOB HAIR SHELL:
-  // - Rounded bob crown/back hugging nape
-  // - Thick straight horizontal bangs with ONE narrow vertical notch left of center!
-  // - Twin stacked sharp triangular wing spikes flaring outward on BOTH sides!
-  // =========================================================================
-  const hairShellGeo = track(
-    buildLoftedGeometry(
+    // Signature stylized sculpted outer calf contour -> slender ankle
+    const calfGeo = sculptLoft(
       [
-        { y: -0.075, rx: 0.132, rz: 0.105, oz: -0.042, frontScale: 0.35, backScale: 1.24 }, // Tapered bob nape
-        { y: 0.015, rx: 0.140, rz: 0.132, oz: -0.025, frontScale: 0.72, backScale: 1.22 },
-        { y: 0.095, rx: 0.136, rz: 0.138, oz: -0.014, frontScale: 1.0, backScale: 1.18 },
-        { y: 0.148, rx: 0.102, rz: 0.112, oz: -0.012 },
-        { y: 0.180, rx: 0.036, rz: 0.042, oz: -0.012 }, // Exact crown top ~1.65m!
+        { y: -0.315, rx: 0.028, rz: 0.031 }, // Slender ankle
+        { y: -0.225, rx: 0.04, rz: 0.044, ox: side * 0.006, oz: -0.006 },
+        {
+          y: -0.115,
+          rx: 0.058,
+          rz: 0.058,
+          ox: side * 0.014,
+          oz: -0.01,
+          mod: (sinT) => {
+            // Subtle signature outer-calf diamond contour
+            const outMatch = Math.max(0, side * sinT);
+            return { dr: outMatch * outMatch * 0.019 };
+          },
+        },
+        { y: -0.03, rx: 0.047, rz: 0.048, oz: 0.005 },
+        { y: 0.015, rx: 0.044, rz: 0.045 },
       ],
-      8,
-    ),
-  );
-  const hairShell = new THREE.Mesh(hairShellGeo, hairMat);
-  hairShell.castShadow = true;
-  outlineMesh(hairShell, 0.013);
-  headPivot.add(hairShell);
-
-  // Thick straight horizontal bangs split by ONE narrow vertical notch slightly left of center!
-  const bangsLeft = new THREE.Mesh(track(new THREE.BoxGeometry(0.084, 0.068, 0.034)), hairMat);
-  bangsLeft.position.set(-0.068, 0.090, 0.098);
-  bangsLeft.rotation.x = 0.06;
-  outlineMesh(bangsLeft, 0.008);
-  headPivot.add(bangsLeft);
-
-  const bangsRight = new THREE.Mesh(track(new THREE.BoxGeometry(0.130, 0.068, 0.034)), hairMat);
-  bangsRight.position.set(0.054, 0.090, 0.098);
-  bangsRight.rotation.x = 0.06;
-  outlineMesh(bangsRight, 0.008);
-  headPivot.add(bangsRight);
-  // Intentional narrow notch at x ≈ -0.020 reveals cool-grey pale forehead right above inner left brow!
-
-  // Signature twin stacked sharp triangular wing spikes flaring outward on BOTH sides!
-  const wingSpikeGeo = track(new THREE.ConeGeometry(0.042, 0.155, 4));
-  const addWingSpike = (side: -1 | 1, y: number, z: number, outTilt: number, lenScale: number): void => {
-    const spike = new THREE.Mesh(wingSpikeGeo, hairMat);
-    spike.position.set(side * (0.145 + lenScale * 0.022), y, z);
-    spike.rotation.set(0.12, side * 0.15, -side * outTilt);
-    spike.scale.set(0.95, lenScale, 0.56);
-    spike.castShadow = true;
-    outlineMesh(spike, 0.009);
-    headPivot.add(spike);
-  };
-  // Left side stacked wing spikes
-  addWingSpike(-1, 0.026, 0.015, 1.32, 0.96);
-  addWingSpike(-1, -0.052, 0.012, 1.54, 1.18);
-  // Right side stacked wing spikes
-  addWingSpike(1, 0.026, 0.015, 1.32, 0.96);
-  addWingSpike(1, -0.052, 0.012, 1.54, 1.18);
-
-  // Framing jaw side strands
-  const sideStrandGeo = track(new THREE.BoxGeometry(0.044, 0.145, 0.052));
-  for (const side of [-1, 1]) {
-    const strand = new THREE.Mesh(sideStrandGeo, hairMat);
-    strand.position.set(side * 0.118, -0.022, 0.046);
-    strand.rotation.z = side * 0.12;
-    outlineMesh(strand, 0.008);
-    headPivot.add(strand);
-  }
-
-  let currentMouthFrame = 0;
-  let currentExpr: PresenterExpression = 'calm';
-  let currentTimeSec = 0;
-  const worldLook = new THREE.Vector3();
-  const invQuat = new THREE.Quaternion();
-
-  const updateFace = (): void => {
-    const blinkCycle = currentTimeSec % 3.4;
-    const blinkMode: 0 | 1 | 2 =
-      blinkCycle > 3.24 && blinkCycle < 3.33
-        ? 2
-        : blinkCycle > 3.19 && blinkCycle < 3.38
-          ? 1
-          : 0;
-    drawFace(currentMouthFrame, blinkMode, currentExpr);
-  };
-
-  const resetLegs = (): void => {
-    leftLeg.rotation.set(0, 0, 0);
-    rightLeg.rotation.set(0, 0, 0);
-  };
-
-  const setPose = (pose: PoseName, blendProgress = 1, prevPose: PoseName = pose, timeSec = 0): void => {
-    // Subtle 15fps stepped character motion against smooth 30fps camera!
-    const tStep = stepTimeFps(timeSec, 15);
-    currentTimeSec = timeSec;
-    const from = POSES[prevPose] ?? POSES.idle;
-    const to = POSES[pose] ?? POSES.idle;
-    const b = easeOvershoot(Math.max(0, Math.min(1, blendProgress)), 1.15);
-
-    resetLegs();
-    bodyPivot.position.y = Math.sin(tStep * 2.15) * 0.008;
-    bodyPivot.rotation.z = lerp(from.hipZ, to.hipZ, b) * 0.45 + Math.sin(tStep * 1.1) * 0.015;
-    torsoPivot.rotation.set(
-      lerp(from.torsoX, to.torsoX, b) + Math.sin(tStep * 1.35) * 0.012,
-      lerp(from.torsoY, to.torsoY, b),
-      lerp(from.torsoZ, to.torsoZ, b),
+      { radialSegments: 20, curveSubdivs: 2 },
     );
-    leftArm.shoulder.rotation.set(
-      lerp(from.lShoulderX, to.lShoulderX, b),
-      0,
-      lerp(from.lShoulderZ, to.lShoulderZ, b) + Math.sin(tStep * 1.8) * 0.025,
-    );
-    leftArm.elbow.rotation.x = lerp(from.lElbowX, to.lElbowX, b);
-    rightArm.shoulder.rotation.set(
-      lerp(from.rShoulderX, to.rShoulderX, b),
-      0,
-      lerp(from.rShoulderZ, to.rShoulderZ, b) - Math.sin(tStep * 1.8 + 0.6) * 0.025,
-    );
-    rightArm.elbow.rotation.x = lerp(from.rElbowX, to.rElbowX, b);
+    addOutlined(knee, calfGeo, skinMat, 0.0085);
 
-    headPivot.rotation.x = lerp(from.headX, to.headX, b) + Math.sin(tStep * 1.15) * 0.014;
-    headPivot.rotation.z = lerp(from.headZ, to.headZ, b);
-    updateFace();
+    // Detailed heeled gothic Mary-Jane shoe (anchored cleanly at y = 0!)
+    const ankle = new THREE.Group();
+    ankle.position.set(0, -0.315, 0);
+    knee.add(ankle);
+
+    // Exposed pale foot arch inside shoe
+    const footSkinGeo = sculptLoft(
+      [
+        { y: -0.06, rx: 0.028, rz: 0.044, oz: 0.022 },
+        { y: -0.025, rx: 0.029, rz: 0.038, oz: 0.01 },
+        { y: 0.01, rx: 0.027, rz: 0.03 },
+      ],
+      { radialSegments: 14, curveSubdivs: 1 },
+    );
+    addOutlined(ankle, footSkinGeo, skinMat, 0.004);
+
+    // Glossy black curved Mary-Jane toe box & contoured sole
+    const shoeBodyGeo = sculptLoft(
+      [
+        { y: -0.072, rx: 0.038, rz: 0.098, oz: 0.044, pinchFront: 0.14 },
+        { y: -0.042, rx: 0.039, rz: 0.095, oz: 0.042, pinchFront: 0.18 },
+        { y: -0.022, rx: 0.032, rz: 0.056, oz: 0.078, pinchFront: 0.2 },
+      ],
+      { radialSegments: 16, curveSubdivs: 1 },
+    );
+    addOutlined(ankle, shoeBodyGeo, shoeMat, 0.0055, 'mary_jane_shoe');
+
+    // Contoured subtle platform sole
+    const soleGeo = sculptLoft(
+      [
+        { y: -0.08, rx: 0.04, rz: 0.062, oz: 0.072 },
+        { y: -0.065, rx: 0.039, rz: 0.06, oz: 0.072 },
+      ],
+      { radialSegments: 14, curveSubdivs: 1 },
+    );
+    addOutlined(ankle, soleGeo, shoeMat, 0.003);
+
+    // Separated gothic block heel
+    const heelGeo = sculptLoft(
+      [
+        { y: -0.08, rx: 0.022, rz: 0.026, oz: -0.028 },
+        { y: -0.035, rx: 0.027, rz: 0.031, oz: -0.028 },
+      ],
+      { radialSegments: 12, curveSubdivs: 1 },
+    );
+    addOutlined(ankle, heelGeo, shoeMat, 0.003);
+
+    // Buckled Mary-Jane ankle strap + gleaming silver buckle
+    const strap = addOutlined(
+      ankle,
+      new THREE.TorusGeometry(0.034, 0.006, 8, 16),
+      shoeMat,
+      0.0025,
+    );
+    strap.rotation.x = Math.PI * 0.5;
+    strap.position.set(0, -0.012, 0.005);
+
+    const buckle = addOutlined(
+      ankle,
+      new THREE.BoxGeometry(0.012, 0.014, 0.006),
+      metalMat,
+      0.001,
+    );
+    buckle.position.set(side * 0.036, -0.012, 0.012);
+
+    return { hip, knee, ankle };
   };
 
-  const setAct = (act: PresenterAct, timeSec: number, progress = 0): void => {
-    const tStep = stepTimeFps(timeSec, 15);
-    const p = Math.max(0, Math.min(1, progress));
-    if (act === 'walkTo') {
-      const wc = computeWalkCycle(tStep, 5.2, 0.34);
-      leftLeg.rotation.x = wc.leftLegX;
-      rightLeg.rotation.x = wc.rightLegX;
-      leftArm.shoulder.rotation.x = wc.leftArmX;
-      rightArm.shoulder.rotation.x = wc.rightArmX;
-      bodyPivot.position.y = wc.hipBobY;
-      bodyPivot.rotation.z = wc.hipSwayZ;
-      torsoPivot.rotation.y += wc.torsoTwistY;
-    } else if (act === 'leanIntoLens') {
-      torsoPivot.rotation.x += 0.24 * Math.sin(p * Math.PI);
-      headPivot.rotation.x -= 0.16 * Math.sin(p * Math.PI);
-    } else if (act === 'raiseOpenPalm') {
-      const e = easeOvershoot(Math.min(1, p * 1.4), 1.3);
-      rightArm.shoulder.rotation.set(-0.88 * e, 0.12, 0.42);
-      rightArm.elbow.rotation.x = -0.62;
-      leftArm.shoulder.rotation.set(-0.18, 0, -0.34);
-    } else if (act === 'pointAtProp') {
-      rightArm.shoulder.rotation.set(-1.12, -0.14, 0.34);
-      rightArm.elbow.rotation.x = -0.16;
-      leftArm.shoulder.rotation.set(0.06, 0, -0.30);
-      torsoPivot.rotation.y = 0.24;
-    } else if (act === 'weightShift') {
-      const sway = Math.sin(tStep * 1.8) * 0.06;
-      bodyPivot.rotation.z = sway;
-      torsoPivot.rotation.z = -sway * 0.7;
-    } else if (act === 'turnOverShoulder') {
-      torsoPivot.rotation.y = -0.58 * p;
-      headPivot.rotation.y = 0.62 * p;
-      headPivot.rotation.z = -0.06;
+  const leftLeg = createLeg(-1);
+  const rightLeg = createLeg(1);
+
+  const triangleCount = countTriangles(group);
+
+  // State for crisp expression/mouth caching & spring secondary action
+  let activeExpr: PresenterExpression = 'calm';
+  let activeMouth = 0;
+  let lastFaceKey = 'calm|0|0';
+  let activeAct: PresenterAct = 'idle';
+  let activeActTime = 0;
+  let walkVelX = 0;
+  let walkVelZ = 0;
+
+  const updateFaceCanvas = (timeSec: number): void => {
+    const cycle = timeSec % 4.35;
+    const blink = cycle > 4.18 && cycle < 4.3;
+    const stage: 0 | 1 | 2 | 3 =
+      activeMouth > 0.68 ? 3 : activeMouth > 0.36 ? 2 : activeMouth > 0.1 ? 1 : 0;
+    const key = `${activeExpr}|${stage}|${blink ? 1 : 0}`;
+    if (key === lastFaceKey) return;
+    lastFaceKey = key;
+    paintFeminineFace256(faceCtx, activeExpr, stage, blink);
+    faceTex.needsUpdate = true;
+  };
+
+  const setPose = (
+    pose: PoseName,
+    blendProgress = 1,
+    prevPose?: PoseName,
+    timeSec = 0,
+  ): void => {
+    const toP = POSES[pose] ?? POSES.idle;
+    const fromP = prevPose ? POSES[prevPose] ?? toP : toP;
+    const b = Math.max(0, Math.min(1, blendProgress));
+    const t = easeOvershoot(b, 1.15);
+
+    const breathe = Math.sin(timeSec * 2.1) * 0.018;
+    let bodyY = 0.8 + breathe * 0.35;
+    let hipZ = lerp(fromP.hipZ, toP.hipZ, t);
+    let hipYaw = 0;
+    let torsoX = lerp(fromP.torsoX, toP.torsoX, t) + breathe;
+    let torsoY = lerp(fromP.torsoY, toP.torsoY, t);
+    let torsoZ = lerp(fromP.torsoZ, toP.torsoZ, t);
+    let headX = lerp(fromP.headX, toP.headX, t);
+    let headZ = lerp(fromP.headZ, toP.headZ, t) + Math.sin(timeSec * 1.15) * 0.02;
+
+    let lsX = lerp(fromP.lShoulderX, toP.lShoulderX, t);
+    let lsZ = lerp(fromP.lShoulderZ, toP.lShoulderZ, t);
+    let leX = lerp(fromP.lElbowX, toP.lElbowX, t);
+    let rsX = lerp(fromP.rShoulderX, toP.rShoulderX, t);
+    let rsZ = lerp(fromP.rShoulderZ, toP.rShoulderZ, t);
+    let reX = lerp(fromP.rElbowX, toP.rElbowX, t);
+
+    let llX = 0; let rlX = 0; let lkX = 0; let rkX = 0; let laX = 0; let raX = 0;
+
+    if (activeAct === 'walkTo') {
+      const wc = computeWalkCycle(activeActTime, 5.2, 0.38);
+      llX = wc.leftLegX; rlX = wc.rightLegX;
+      lkX = wc.leftKneeX; rkX = wc.rightKneeX;
+      laX = wc.leftAnkleX; raX = wc.rightAnkleX;
+      lsX = wc.leftArmX; rsX = wc.rightArmX;
+      leX = -0.34; reX = -0.34;
+      bodyY = 0.8 + wc.hipBobY;
+      hipZ = wc.hipSwayZ;
+      hipYaw = wc.hipYawY;
+      torsoY += wc.torsoTwistY;
+    } else if (activeAct === 'leanIntoLens') {
+      torsoX += 0.19;
+      headX -= 0.14;
+      rsX = -0.58; reX = -0.92;
+      lsX = -0.45; leX = -0.82;
+    } else if (activeAct === 'raiseOpenPalm') {
+      rsX = -0.78; rsZ = 0.48; reX = -0.62;
+    } else if (activeAct === 'pointAtProp') {
+      rsX = -1.16; rsZ = 0.36; reX = -0.14; torsoY += 0.18;
+    } else if (activeAct === 'weightShift') {
+      hipZ = Math.sin(activeActTime * 1.4) * 0.085;
+      torsoZ = -hipZ * 0.72;
+    } else if (activeAct === 'turnOverShoulder') {
+      torsoY = -0.55;
+      headX = 0.02;
+      headZ = 0.06;
+    }
+
+    rootPelvis.position.y = bodyY;
+    rootPelvis.rotation.set(0, hipYaw, hipZ);
+    torsoPivot.rotation.set(torsoX, torsoY, torsoZ);
+    headPivot.rotation.set(headX, -hipYaw * 0.4, headZ);
+
+    leftArm.shoulder.rotation.set(lsX, 0, lsZ);
+    leftArm.elbow.rotation.set(leX, 0, 0);
+    rightArm.shoulder.rotation.set(rsX, 0, rsZ);
+    rightArm.elbow.rotation.set(reX, 0, 0);
+
+    leftLeg.hip.rotation.set(llX, 0, -hipZ * 0.65);
+    leftLeg.knee.rotation.set(lkX, 0, 0);
+    leftLeg.ankle.rotation.set(laX, 0, 0);
+    rightLeg.hip.rotation.set(rlX, 0, -hipZ * 0.65);
+    rightLeg.knee.rotation.set(rkX, 0, 0);
+    rightLeg.ankle.rotation.set(raX, 0, 0);
+
+    // === SECONDARY ACTION: Spring-Damper follow-through on Hair Bangs & Wing Tips! ===
+    const hairTargetX = (activeAct === 'walkTo' ? Math.sin(activeActTime * 10.4) * 0.045 : 0) + Math.sin(timeSec * 2.1) * 0.015;
+    const hairTargetZ = (activeAct === 'walkTo' ? Math.cos(activeActTime * 5.2) * 0.055 : 0) + Math.sin(timeSec * 1.55) * 0.032 - torsoZ * 0.85;
+    const bangsLag = solveSpringDamper1D(() => hairTargetX, timeSec, 11.5, 0.36, 0.35, 1 / 48);
+    const wingLagL = solveSpringDamper1D((t) => hairTargetZ + Math.sin(t * 2.6) * 0.045, timeSec, 10.2, 0.34, 0.35, 1 / 48);
+    const wingLagR = solveSpringDamper1D((t) => hairTargetZ - Math.cos(t * 2.4) * 0.045, timeSec, 10.2, 0.34, 0.35, 1 / 48);
+
+    bangsPivot.rotation.x = bangsLag * 0.9;
+    leftWingPivot.rotation.z = wingLagL * 1.35;
+    leftWingPivot.rotation.x = bangsLag * 0.6;
+    rightWingPivot.rotation.z = wingLagR * 1.35;
+    rightWingPivot.rotation.x = bangsLag * 0.6;
+
+    // === VERLET CLOTH: Mini-Dress Skirt trails velocity + gentle wind ===
+    const effVx = activeAct === 'walkTo' ? walkVelX : 0;
+    const effVz = activeAct === 'walkTo' ? walkVelZ : 0;
+    skirtCloth.update(
+      timeSec,
+      () => [effVx, 0, effVz],
+      (t, u, v) => [
+        Math.sin(t * 2.4 + u * 6.2) * (0.45 + v * 0.65),
+        0,
+        Math.cos(t * 1.9 + u * 5.4) * (0.45 + v * 0.65),
+      ],
+    );
+
+    // Subtle expression shift on strong pose transitions if not explicitly locked
+    if (pose === 'surprised' && activeExpr === 'calm') {
+      activeExpr = 'wide-shock';
+    }
+    updateFaceCanvas(timeSec);
+  };
+
+  const setExpression = (expr: PresenterExpression): void => {
+    if (EXPRESSION_LIST.includes(expr)) {
+      activeExpr = expr;
     }
   };
 
-  const setExpression = (expression: PresenterExpression): void => {
-    currentExpr = expression;
-    updateFace();
+  const setAct = (act: PresenterAct, timeSec: number, _progress = 0): void => {
+    activeAct = act;
+    activeActTime = timeSec;
+  };
+
+  const setWalkVelocity = (vx: number, vz: number): void => {
+    walkVelX = vx;
+    walkVelZ = vz;
   };
 
   const setMouthOpen = (amount: number): void => {
-    const a = Math.max(0, Math.min(1, amount));
-    currentMouthFrame = a > 0.7 ? 3 : a > 0.4 ? 2 : a > 0.14 ? 1 : 0;
-    updateFace();
+    activeMouth = Math.max(0, Math.min(1, amount));
   };
 
   const lookAt = (target: THREE.Vector3): void => {
-    worldLook.copy(target);
-    group.getWorldQuaternion(invQuat);
-    const localTarget = worldLook.sub(group.position).applyQuaternion(invQuat.invert());
-    const yaw = Math.atan2(localTarget.x, Math.max(0.4, localTarget.z));
-    headPivot.rotation.y = Math.max(-0.42, Math.min(0.42, yaw * 0.55));
+    const local = group.worldToLocal(target.clone());
+    const yaw = Math.atan2(local.x, Math.max(0.2, local.z));
+    headPivot.rotation.y = Math.max(-0.55, Math.min(0.55, yaw * 0.6));
   };
 
   const setEnvironment = (env: Parameters<typeof updateCelEnvironment>[1]): void => {
-    updateCelEnvironment(celMaterials, env);
+    updateCelEnvironment(celMats, env);
   };
 
   return {
     group,
+    triangleCount,
     setPose,
-    setMouthOpen,
-    lookAt,
     setExpression,
     setAct,
+    setWalkVelocity,
+    setMouthOpen,
+    lookAt,
     setEnvironment,
-    expressions: EXPRESSION_LIST,
-    metrics: {
-      totalHeight: 1.65,
-      headRatio: 0.32 / 1.65,
-      headsTall: 1.65 / 0.311,
-    },
     dispose: () => {
+      skirtCloth.dispose();
       for (const d of disposables) d.dispose();
     },
   };
