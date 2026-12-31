@@ -1,6 +1,13 @@
 import type { WordTiming } from './timeline.ts';
 
 /**
+ * Normalizes a caption token for display while preserving all UTF-8 Portuguese diacritics.
+ */
+export function formatCaptionWord(word: string): string {
+  return word.normalize('NFC').toLocaleUpperCase('pt-BR');
+}
+
+/**
  * Renders crisp word-by-word captions into a container element using DOM APIs only (no innerHTML).
  */
 export class CaptionOverlay {
@@ -29,7 +36,7 @@ export class CaptionOverlay {
       if (activeWord && item.startSec === activeWord.startSec && item.word === activeWord.word) {
         span.classList.add('is-active');
       }
-      span.textContent = item.word.toUpperCase();
+      span.textContent = formatCaptionWord(item.word);
       this.root.appendChild(span);
     }
   }

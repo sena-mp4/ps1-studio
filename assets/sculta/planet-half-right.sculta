@@ -1,0 +1,8 @@
+# Right hemisphere of stylized low-poly planet (flat flush cut at x = 0)
+_r = 0.62
+_cutter = box(2.0, 2.0, 2.0, at=(-1.0, 0.0, 0.0))
+
+planet_half_right = icosphere(_r, subdiv=2)
+  | cut(_cutter)
+  | flat()
+  | mat("crust", color=(0.24, 0.44, 0.72), roughness=0.88)

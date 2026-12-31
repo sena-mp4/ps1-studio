@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { generateSfxWav } from '../src/audio/sfxSynth.ts';
+import { generateAmbientBedWav, generateSfxWav } from '../src/audio/sfxSynth.ts';
 import { generateEpisodeAudio } from '../src/audio/ttsClient.ts';
 import { deriveBeatSpans } from '../src/engine/timeline.ts';
 
@@ -58,13 +58,19 @@ async function main() {
 
   console.log(`[1/5] Generating audio (${draft ? 'draft' : script.voice.provider}) for "${episodeId}"...`);
   const audioResult = await generateEpisodeAudio(episodeDir, script, { forceDraft: draft });
+  const voiceTag = audioResult.resolvedVoiceName
+    ? `, voice=${audioResult.resolvedVoiceName} (${audioResult.resolvedVoiceId})`
+    : '';
   console.log(
-    `      Audio ready (${audioResult.durationSec.toFixed(2)}s, ${audioResult.words.length} words, cacheHits=${audioResult.cacheHits}, apiCalls=${audioResult.apiCalls})`,
+    `      Audio ready (${audioResult.durationSec.toFixed(2)}s, ${audioResult.words.length} words, cacheHits=${audioResult.cacheHits}, apiCalls=${audioResult.apiCalls}${voiceTag})`,
   );
 
-  // Build SFX cues aligned to beat starts
+  // Build SFX cues aligned to beat starts + subtle moody studio ambient bed
   const sfxDir = path.join(episodeDir, '.cache', 'sfx');
   fs.mkdirSync(sfxDir, { recursive: true });
+  const ambientPath = path.join(sfxDir, 'ambient-bed.wav');
+  generateAmbientBedWav(audioResult.durationSec, ambientPath);
+
   const spans = deriveBeatSpans(script.beats, audioResult.words);
   const sfxInputs = [];
   for (const span of spans) {
@@ -135,26 +141,29 @@ async function main() {
       path.join(framesDir, 'frame_%05d.png'),
       '-i',
       audioResult.audioPath,
+      '-i',
+      ambientPath,
     ];
     for (const sfx of sfxInputs) {
       ffArgs.push('-i', sfx.path);
     }
 
-    const totalAudioInputs = 1 + sfxInputs.length;
-    if (sfxInputs.length > 0) {
-      const filterParts = ['[1:a]volume=1.0[narr]'];
-      const mixLabels = ['[narr]'];
-      for (let i = 0; i < sfxInputs.length; i++) {
-        const sfx = sfxInputs[i];
-        const idx = i + 2;
-        filterParts.push(`[${idx}:a]adelay=${sfx.delayMs}|${sfx.delayMs},volume=0.65[sfx${i}]`);
-        mixLabels.push(`[sfx${i}]`);
-      }
-      filterParts.push(`${mixLabels.join('')}amix=inputs=${totalAudioInputs}:duration=first:dropout_transition=2[aout]`);
-      ffArgs.push('-filter_complex', filterParts.join(';'), '-map', '0:v:0', '-map', '[aout]');
-    } else {
-      ffArgs.push('-map', '0:v:0', '-map', '1:a:0');
+    const totalAudioInputs = 2 + sfxInputs.length;
+    const filterParts = [
+      '[1:a]volume=1.0[narr]',
+      '[2:a]volume=0.075[amb]',
+    ];
+    const mixLabels = ['[narr]', '[amb]'];
+    for (let i = 0; i < sfxInputs.length; i++) {
+      const sfx = sfxInputs[i];
+      const idx = i + 3;
+      filterParts.push(`[${idx}:a]adelay=${sfx.delayMs}|${sfx.delayMs},volume=0.20[sfx${i}]`);
+      mixLabels.push(`[sfx${i}]`);
     }
+    filterParts.push(
+      `${mixLabels.join('')}amix=inputs=${totalAudioInputs}:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[aout]`,
+    );
+    ffArgs.push('-filter_complex', filterParts.join(';'), '-map', '0:v:0', '-map', '[aout]');
 
     ffArgs.push(
       '-vf',

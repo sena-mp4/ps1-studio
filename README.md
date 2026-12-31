@@ -1,16 +1,16 @@
 # PS1 Studio
 
-Code-driven **PlayStation 1-style vertical 3D explainer video studio** (`9:16`, `1080x1920` MP4 for TikTok, Reels, and Shorts).
+Code-driven **PlayStation 1 / Y2K gothic vertical 3D explainer video studio** (`9:16`, `1080x1920` MP4 for TikTok, Reels, and Shorts).
 
-Instead of screen recording, scenes expose a deterministic `window.seek(tSec)` hook. Headless Playwright captures crisp `270x480` frames and FFmpeg upscales 4x using nearest-neighbor (`flags=neighbor`) into razor-sharp `1080x1920` video mixed with narration and procedural retro SFX.
+Instead of screen recording, scenes expose a deterministic `window.seek(tSec)` hook. Headless Playwright captures crisp `270x480` frames and FFmpeg upscales 4x using nearest-neighbor (`flags=neighbor`) into razor-sharp `1080x1920` video mixed with narration, subtle ambient bed, and warm retro SFX.
 
 ## Pillars
-- Faceted low-poly geometry (`flatShading: true`) + crisp retro 3-point lighting
-- Procedural `64x64` pixel-art `<canvas>` textures (`NearestFilter`, zero mipmaps)
-- Internal `270x480` render target upscaled 4x crisp with `image-rendering: pixelated`
-- Clip-space **PS1 vertex snapping** + **4x4 Bayer ordered dithering** & color quantization
-- Reusable **Cutaway ("slice-in-half")** prop system with 3D-to-2D callout labels
-- Swappable **`Ps1ActorRig`** interface for custom mascots
+- Faceted low-poly geometry (`flatShading: true`), hard `BasicShadowMap` shadows, and high-contrast 3-point lighting
+- **Inverted-hull ink outlines** locked to the exact PS1 clip-space vertex-snapping grid
+- Watertight **Sculta** (`.sculta` -> `.glb`) cutaway hemispheres, core, and brutalist pedestal assets
+- Original Y2K / PS1 / RE4 gothic **Archivist** mascot (`Ps1ActorRig`) with `64x64` pixel-art face, periodic blinking, and lip-sync
+- **4x4 Bayer ordered dithering**, color quantization, and safe-area clamped UTF-8 Portuguese captions & callout pins
+- Auto-discovered episodes via `import.meta.glob` (`ep01-demo`, `ep02-demo`, and future episodes)
 
 ## Setup
 
@@ -22,13 +22,8 @@ npx playwright install chromium
 Ensure `ffmpeg` and `ffprobe` are installed and available on `PATH`.
 
 ### ElevenLabs TTS (optional for `--draft` mode)
-Copy `.env.example` to `.env` and fill in your credentials:
-
-```env
-ELEVENLABS_API_KEY=your_api_key
-ELEVENLABS_VOICE_ID=your_voice_id
-ELEVENLABS_MODEL_ID=eleven_multilingual_v2
-```
+Set `ELEVENLABS_API_KEY` in your Windows environment or `.env` (see `.env.example`).
+You can specify either `ELEVENLABS_VOICE_ID` or `"voiceName": "Sena"` inside `episodes/<id>/script.json` to auto-resolve your voice via `/v1/voices`.
 
 List available voices:
 
@@ -46,16 +41,16 @@ Interactive browser preview (with play/pause and timeline scrubber):
 npm run dev
 ```
 
-Free local draft render (no API credits required):
+Free local draft render (quiet lo-fi pad + muted cadence tap, zero API credits):
 
 ```bash
-npm run render -- ep01-demo --draft
+npm run render -- ep02-demo --draft
 ```
 
-Production render with ElevenLabs narration:
+Production render with cached ElevenLabs narration:
 
 ```bash
-npm run render -- ep01-demo
+npm run render -- ep02-demo
 ```
 
 Verification gate:

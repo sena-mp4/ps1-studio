@@ -1,0 +1,9 @@
+# Faceted low-poly inner core with separate tilted retro orbital ring
+inner_core = icosphere(0.22, subdiv=1)
+  | flat()
+  | mat("inner_core", color=(1.0, 0.84, 0.25), emissive=(0.9, 0.55, 0.08), roughness=0.35)
+
+core_ring = torus(0.32, 0.022, segs=16, rings=6)
+  | rot(26, 18, 0)
+  | flat()
+  | mat("core_ring", color=(1.0, 0.42, 0.18), emissive=(0.55, 0.14, 0.04), roughness=0.4)

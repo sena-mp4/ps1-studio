@@ -37,6 +37,7 @@ export interface ScriptBeat {
 export interface EpisodeVoiceConfig {
   provider: 'elevenlabs' | 'draft';
   voiceId?: string;
+  voiceName?: string;
   modelId?: string;
 }
 
@@ -349,8 +350,8 @@ export function evaluateTimeline(
 
   // Active labels
   const labels: ActiveLabelState[] = (activeSpan.beat.labels ?? []).map((label) => {
-    const showAt = label.showAt ?? 0.25;
-    const opacity = clamp01((beatProgress - showAt) / 0.18);
+    const showAt = label.showAt ?? 0.2;
+    const opacity = clamp01((beatProgress - showAt) / 0.1);
     return { ...label, opacity };
   });
 

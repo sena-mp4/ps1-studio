@@ -40,9 +40,12 @@ float bayer4x4(vec2 pos) {
 
 void main() {
   vec4 texel = texture2D(tDiffuse, vUv);
+  // RenderTarget stores linear values; encode to sRGB before PS1 Bayer dither & quantization
+  vec3 linear = clamp(texel.rgb, 0.0, 1.0);
+  vec3 srgb = mix(linear * 12.92, 1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), linear));
   vec2 px = floor(vUv * uResolution);
   float threshold = bayer4x4(px) * uDitherStrength;
-  vec3 color = texel.rgb + threshold / uColorLevels;
+  vec3 color = srgb + threshold / uColorLevels;
   color = floor(clamp(color, 0.0, 1.0) * uColorLevels + 0.5) / uColorLevels;
   gl_FragColor = vec4(color, texel.a);
 }
@@ -73,6 +76,8 @@ export class Ps1Renderer {
     this.renderer.setSize(this.width, this.height, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.BasicShadowMap;
 
     this.renderTarget = new THREE.WebGLRenderTarget(this.width, this.height, {
       minFilter: THREE.NearestFilter,

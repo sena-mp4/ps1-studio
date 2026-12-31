@@ -12,11 +12,19 @@ import {
 } from '../engine/timeline.ts';
 import { generateDraftCadenceWav } from './sfxSynth.ts';
 
+export interface ElevenLabsVoiceEntry {
+  voice_id: string;
+  name: string;
+  category?: string;
+}
+
 export interface GeneratedAudioResult {
   audioPath: string;
   words: WordTiming[];
   durationSec: number;
   provider: 'elevenlabs' | 'draft';
+  resolvedVoiceId?: string;
+  resolvedVoiceName?: string;
   cacheHits: number;
   apiCalls: number;
 }
@@ -24,6 +32,11 @@ export interface GeneratedAudioResult {
 interface CachedBeatMeta {
   words: WordTiming[];
   durationSec: number;
+}
+
+interface CachedVoiceResolution {
+  voiceId: string;
+  voiceName: string;
 }
 
 interface ElevenLabsTimestampResponse {
@@ -34,6 +47,20 @@ interface ElevenLabsTimestampResponse {
 
 function sha256(input: string): string {
   return crypto.createHash('sha256').update(input).digest('hex').slice(0, 20);
+}
+
+/**
+ * Pure helper: resolves an ElevenLabs voice by case-insensitive exact name match.
+ */
+export function matchVoiceByName(
+  voices: ElevenLabsVoiceEntry[],
+  targetName: string,
+): ElevenLabsVoiceEntry | null {
+  const needle = targetName.trim().toLowerCase();
+  if (!needle) return null;
+  const exact = voices.find((v) => v.name.trim().toLowerCase() === needle);
+  if (exact) return exact;
+  return voices.find((v) => v.name.trim().toLowerCase().startsWith(needle)) ?? null;
 }
 
 function getAudioDurationSec(filePath: string): number {
@@ -52,6 +79,59 @@ function getAudioDurationSec(filePath: string): number {
   ).trim();
   const parsed = Number(out);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0.8;
+}
+
+/**
+ * Resolves a voice_id from explicit config, env, or ElevenLabs /v1/voices lookup by voiceName.
+ * Never logs or persists API keys.
+ */
+async function resolveVoiceId(
+  apiKey: string,
+  cacheDir: string,
+  script: EpisodeScript,
+): Promise<{ voiceId: string; voiceName: string }> {
+  const explicitId = (script.voice.voiceId ?? process.env.ELEVENLABS_VOICE_ID ?? '').trim();
+  const targetName = script.voice.voiceName?.trim();
+
+  if (explicitId && !targetName) {
+    return { voiceId: explicitId, voiceName: explicitId };
+  }
+
+  const desiredName = targetName || 'Sena';
+  const cacheFile = path.join(cacheDir, `voice-${sha256(desiredName.toLowerCase())}.json`);
+  if (fs.existsSync(cacheFile)) {
+    const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as CachedVoiceResolution;
+    if (cached.voiceId) return cached;
+  }
+
+  const res = await fetch('https://api.elevenlabs.io/v1/voices', {
+    headers: { 'xi-api-key': apiKey },
+  });
+  if (!res.ok) {
+    throw new Error(`ElevenLabs voice lookup failed (${res.status}).`);
+  }
+
+  const data = (await res.json()) as { voices?: ElevenLabsVoiceEntry[] };
+  const voices = Array.isArray(data?.voices) ? data.voices : [];
+  const matched = matchVoiceByName(voices, desiredName);
+
+  if (matched) {
+    const entry: CachedVoiceResolution = {
+      voiceId: matched.voice_id,
+      voiceName: matched.name,
+    };
+    fs.writeFileSync(cacheFile, JSON.stringify(entry, null, 2));
+    return entry;
+  }
+
+  if (explicitId) {
+    return { voiceId: explicitId, voiceName: explicitId };
+  }
+
+  const available = voices.map((v) => v.name).slice(0, 12).join(', ');
+  throw new Error(
+    `ElevenLabs voice "${desiredName}" not found. Available sample: ${available || '(none)'}.`,
+  );
 }
 
 /**
@@ -79,19 +159,16 @@ export async function generateEpisodeAudio(
   }
 
   const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
-  const voiceId = (script.voice.voiceId ?? process.env.ELEVENLABS_VOICE_ID ?? '').trim();
   const modelId = (script.voice.modelId ?? process.env.ELEVENLABS_MODEL_ID ?? 'eleven_multilingual_v2').trim();
 
   if (!apiKey) {
     throw new Error(
-      'ELEVENLABS_API_KEY is missing. Add it to .env (see .env.example) or run with --draft for a free local render.',
+      'ELEVENLABS_API_KEY is missing. Add it to .env / Windows env or run with --draft for a free local render.',
     );
   }
-  if (!voiceId) {
-    throw new Error(
-      'ELEVENLABS_VOICE_ID is missing. Run "npm run tts:voices", copy a voice_id into .env or script.json, or pass --draft.',
-    );
-  }
+
+  const resolved = await resolveVoiceId(apiKey, cacheDir, script);
+  const voiceId = resolved.voiceId;
 
   let cacheHits = 0;
   let apiCalls = 0;
@@ -174,8 +251,27 @@ export async function generateEpisodeAudio(
   const durationSec = Number(Math.max(getAudioDurationSec(stitchedPath) + 0.3, offsetSec).toFixed(4));
   fs.writeFileSync(
     path.join(cacheDir, 'timings.json'),
-    JSON.stringify({ provider: 'elevenlabs', durationSec, words: allWords }, null, 2),
+    JSON.stringify(
+      {
+        provider: 'elevenlabs',
+        voiceName: resolved.voiceName,
+        voiceId: resolved.voiceId,
+        durationSec,
+        words: allWords,
+      },
+      null,
+      2,
+    ),
   );
 
-  return { audioPath: stitchedPath, words: allWords, durationSec, provider: 'elevenlabs', cacheHits, apiCalls };
+  return {
+    audioPath: stitchedPath,
+    words: allWords,
+    durationSec,
+    provider: 'elevenlabs',
+    resolvedVoiceId: resolved.voiceId,
+    resolvedVoiceName: resolved.voiceName,
+    cacheHits,
+    apiCalls,
+  };
 }

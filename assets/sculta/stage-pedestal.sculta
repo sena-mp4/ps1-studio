@@ -1,0 +1,20 @@
+# Brutalist Y2K / PS1 stepped studio pedestal (Z-up, base at z = 0)
+_base = box(1.26, 1.06, 0.20, z0=0.0)
+  | bevel(top_rim, 0.035, segs=1)
+
+_mid = box(0.92, 0.78, 0.30, z0=0.18, at=(0.0, 0.0, 0.0))
+  | bevel(vertical, 0.06, segs=1)
+
+_cap = box(0.76, 0.64, 0.16, z0=0.46)
+  | bevel(top_rim, 0.03, segs=1)
+
+_buttress_l = box(0.18, 0.74, 0.42, z0=0.0, at=(-0.48, 0.0, 0.0))
+_buttress_r = box(0.18, 0.74, 0.42, z0=0.0, at=(0.48, 0.0, 0.0))
+
+stage_pedestal = _base
+  | add(_mid)
+  | add(_cap)
+  | add(_buttress_l)
+  | add(_buttress_r)
+  | flat()
+  | mat("plinth", color=(0.61, 0.58, 0.60), roughness=0.82)

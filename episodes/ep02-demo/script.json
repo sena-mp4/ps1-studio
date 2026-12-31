@@ -1,0 +1,62 @@
+{
+  "id": "ep02-demo",
+  "title": "Demo 2 — Inside Earth (Y2K / PS1 Gothic Studio)",
+  "fps": 30,
+  "voice": {
+    "provider": "elevenlabs",
+    "voiceName": "Sena",
+    "modelId": "eleven_multilingual_v2"
+  },
+  "beats": [
+    {
+      "id": "hook",
+      "text": "Já parou pra ver o que se esconde dentro da Terra?",
+      "pose": "explain",
+      "cameraPreset": "hero",
+      "cutaway": 0,
+      "sfx": "pop",
+      "pauseAfterSec": 0.24
+    },
+    {
+      "id": "slice",
+      "text": "Quando abrimos o planeta ao meio, surgem a crosta, o manto e o núcleo.",
+      "pose": "point",
+      "cameraPreset": "cutaway",
+      "cutaway": 1,
+      "sfx": "slice",
+      "labels": [
+        {
+          "id": "crust",
+          "text": "CROSTA",
+          "anchor": [-0.54, 0.52, 0.16],
+          "offsetPx": [-8, -14],
+          "showAt": 0.1
+        },
+        {
+          "id": "mantle",
+          "text": "MANTO",
+          "anchor": [-0.38, -0.24, 0.2],
+          "offsetPx": [-14, 18],
+          "showAt": 0.18
+        },
+        {
+          "id": "core",
+          "text": "NÚCLEO",
+          "anchor": [0.0, 0.02, 0.26],
+          "offsetPx": [8, -28],
+          "showAt": 0.24
+        }
+      ],
+      "pauseAfterSec": 0.28
+    },
+    {
+      "id": "outro",
+      "text": "É tudo em pixels retrô, direto no nosso estúdio!",
+      "pose": "excited",
+      "cameraPreset": "wide",
+      "cutaway": 0.85,
+      "sfx": "ding",
+      "pauseAfterSec": 0.38
+    }
+  ]
+}
