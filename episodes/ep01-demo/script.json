@@ -1,0 +1,53 @@
+{
+  "id": "ep01-demo",
+  "title": "Inside Planet Earth (PS1 Demo)",
+  "fps": 30,
+  "voice": {
+    "provider": "elevenlabs"
+  },
+  "beats": [
+    {
+      "id": "hook",
+      "text": "Ja parou pra pensar o que tem dentro da Terra?",
+      "pose": "explain",
+      "cameraPreset": "hero",
+      "cutaway": 0,
+      "sfx": "pop",
+      "pauseAfterSec": 0.25
+    },
+    {
+      "id": "slice",
+      "text": "Quando a gente corta o planeta no meio, olha o nucleo brilhando.",
+      "pose": "point",
+      "cameraPreset": "cutaway",
+      "cutaway": 1,
+      "sfx": "slice",
+      "labels": [
+        {
+          "id": "crust",
+          "text": "CROSTA",
+          "anchor": [-0.62, 0.58, 0.2],
+          "offsetPx": [-24, -18],
+          "showAt": 0.2
+        },
+        {
+          "id": "core",
+          "text": "NUCLEO",
+          "anchor": [0, 0, 0.3],
+          "offsetPx": [10, 6],
+          "showAt": 0.42
+        }
+      ],
+      "pauseAfterSec": 0.28
+    },
+    {
+      "id": "outro",
+      "text": "Tudo isso roda aqui em trezentos pixels retro!",
+      "pose": "excited",
+      "cameraPreset": "hero",
+      "cutaway": 0.85,
+      "sfx": "ding",
+      "pauseAfterSec": 0.35
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  background: #0c0d14;
+  color: #f4f4f8;
+  font-family: 'Courier New', monospace;
+  overflow: hidden;
+}
+
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+#stage {
+  position: relative;
+  width: 270px;
+  height: 480px;
+  overflow: hidden;
+  background: #16182c;
+  box-shadow: 0 0 0 2px #2b2f4d, 0 18px 40px rgba(0, 0, 0, 0.65);
+}
+
+/* Interactive preview scales the 270x480 stage up cleanly while keeping pixels razor sharp */
+body:not(.render-mode) #stage {
+  transform: scale(1.35);
+  transform-origin: center center;
+  margin: 90px 0;
+}
+
+body.render-mode #app {
+  display: block;
+}
+
+body.render-mode #stage {
+  box-shadow: none;
+}
+
+body.render-mode #controls {
+  display: none;
+}
+
+#gl-canvas {
+  display: block;
+  width: 270px;
+  height: 480px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.ps1-captions {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 26px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.ps1-caption-word {
+  font-family: Impact, 'Arial Black', sans-serif;
+  font-size: 18px;
+  line-height: 1.05;
+  letter-spacing: 0.5px;
+  color: #ffffff;
+  text-shadow:
+    -2px -2px 0 #090a12,
+    2px -2px 0 #090a12,
+    -2px 2px 0 #090a12,
+    2px 2px 0 #090a12,
+    0 3px 0 #090a12;
+  padding: 1px 2px;
+}
+
+.ps1-caption-word.is-active {
+  color: #ffe033;
+  transform: scale(1.1);
+}
+
+.ps1-callouts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.ps1-callout-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: #ffe033;
+  color: #10111c;
+  border: 2px solid #10111c;
+  font-family: Impact, 'Arial Black', sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.6px;
+  padding: 2px 5px;
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 #10111c;
+}
+
+.studio-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #171a2b;
+  border: 1px solid #303554;
+  padding: 8px 12px;
+  border-radius: 4px;
+  z-index: 20;
+}
+
+#btn-play {
+  background: #ffe033;
+  color: #10111c;
+  border: none;
+  font-family: inherit;
+  font-weight: bold;
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+#scrubber {
+  width: 220px;
+  accent-color: #ffe033;
+}
+
+#time-readout {
+  font-size: 12px;
+  min-width: 96px;
+  text-align: right;
+  color: #c5cbe8;
+}

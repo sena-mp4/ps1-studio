@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PS1 Studio</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="stage">
+        <canvas id="gl-canvas" width="270" height="480"></canvas>
+      </div>
+      <div id="controls" class="studio-controls">
+        <button id="btn-play" type="button">Play</button>
+        <input id="scrubber" type="range" min="0" max="1" step="0.01" value="0" />
+        <span id="time-readout">0.00 / 0.00s</span>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

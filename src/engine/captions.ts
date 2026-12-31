@@ -1,0 +1,40 @@
+import type { WordTiming } from './timeline.ts';
+
+/**
+ * Renders crisp word-by-word captions into a container element using DOM APIs only (no innerHTML).
+ */
+export class CaptionOverlay {
+  private readonly root: HTMLElement;
+  private lastKey = '';
+
+  constructor(container: HTMLElement) {
+    this.root = document.createElement('div');
+    this.root.className = 'ps1-captions';
+    container.appendChild(this.root);
+  }
+
+  public update(chunk: WordTiming[], activeWord: WordTiming | null): void {
+    const key =
+      chunk.map((w) => `${w.word}@${w.startSec}`).join('|') +
+      `#${activeWord?.startSec ?? -1}`;
+    if (key === this.lastKey) return;
+    this.lastKey = key;
+
+    this.root.replaceChildren();
+    if (chunk.length === 0) return;
+
+    for (const item of chunk) {
+      const span = document.createElement('span');
+      span.className = 'ps1-caption-word';
+      if (activeWord && item.startSec === activeWord.startSec && item.word === activeWord.word) {
+        span.classList.add('is-active');
+      }
+      span.textContent = item.word.toUpperCase();
+      this.root.appendChild(span);
+    }
+  }
+
+  public dispose(): void {
+    this.root.remove();
+  }
+}
