@@ -62,39 +62,207 @@ body.render-mode #controls {
 
 .ps1-captions {
   position: absolute;
-  left: 16px;
-  right: 16px;
+  left: 14px;
+  right: 14px;
   bottom: 24px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: baseline;
-  column-gap: 6px;
-  row-gap: 3px;
+  column-gap: 5px;
+  row-gap: 2px;
   pointer-events: none;
-  z-index: 10;
+  z-index: 12;
   text-align: center;
 }
 
 .ps1-caption-word {
   font-family: 'Arial Black', 'Segoe UI Black', 'DejaVu Sans', Impact, sans-serif;
   font-weight: 900;
-  font-size: 16px;
+  font-size: 14.5px;
   line-height: 1.12;
-  letter-spacing: 0.4px;
-  color: #f7f2f4;
-  -webkit-text-stroke: 2.5px #09060b;
+  letter-spacing: 0.35px;
+  color: #f8f6f2;
+  -webkit-text-stroke: 2.8px #070609;
   paint-order: stroke fill;
   text-shadow:
-    0 2px 0 #09060b,
-    1px 3px 0 rgba(0, 0, 0, 0.65);
-  padding: 1px 2px;
+    0 2px 0 #070609,
+    1px 3px 0 rgba(0, 0, 0, 0.72);
+  padding: 1px 1px;
   display: inline-block;
 }
 
 .ps1-caption-word.is-active {
-  color: #ffe033;
-  transform: scale(1.1) translateY(-1px);
+  color: #ffffff;
+  transform: scale(1.06) translateY(-1px);
+}
+
+.ps1-caption-word.is-gold {
+  color: #f4c542;
+  text-shadow:
+    0 2px 0 #070609,
+    0 0 6px rgba(244, 197, 66, 0.28);
+}
+
+.ps1-caption-word.is-gold.is-active {
+  color: #ffd966;
+  transform: scale(1.08) translateY(-1px);
+}
+
+/* Narrative overlays (Title Card, CCTV HUD, Golden Era Odometer, Climax Flood) */
+.ps1-overlays {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 11;
+}
+
+.ov-title {
+  position: absolute;
+  top: 44px;
+  left: 14px;
+  right: 14px;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.ov-title-main {
+  font-family: 'Arial Black', 'Segoe UI Black', 'DejaVu Sans', Impact, sans-serif;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 2.2px;
+  color: #f7f4ec;
+  -webkit-text-stroke: 2.6px #070608;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 #070608;
+}
+
+.ov-title-sub {
+  font-family: 'Courier New', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #f4c542;
+  background: rgba(8, 7, 10, 0.72);
+  border: 1px solid rgba(244, 197, 66, 0.55);
+  padding: 2px 6px;
+  min-height: 16px;
+}
+
+.ov-cctv {
+  position: absolute;
+  inset: 14px;
+  display: none;
+  font-family: 'Courier New', monospace;
+  color: #d8e5d8;
+}
+
+.ov-cctv.is-smashed .ov-cctv-meta {
+  color: #ff6b6b;
+}
+
+.ov-cctv-top {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  background: rgba(6, 10, 8, 0.65);
+  padding: 2px 5px;
+  border: 1px solid rgba(216, 229, 216, 0.35);
+}
+
+.ov-cctv-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e53935;
+  display: inline-block;
+}
+
+.ov-cctv-meta {
+  position: absolute;
+  top: 26px;
+  left: 10px;
+  font-size: 7.5px;
+  letter-spacing: 0.6px;
+  color: #b7d0b7;
+  text-shadow: 0 1px 0 #000;
+}
+
+.ov-cctv-bracket {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-color: rgba(216, 229, 216, 0.72);
+  border-style: solid;
+}
+.ov-cctv-bracket.tl { top: 0; left: 0; border-width: 2px 0 0 2px; }
+.ov-cctv-bracket.tr { top: 0; right: 0; border-width: 2px 2px 0 0; }
+.ov-cctv-bracket.bl { bottom: 0; left: 0; border-width: 0 0 2px 2px; }
+.ov-cctv-bracket.br { bottom: 0; right: 0; border-width: 0 2px 2px 0; }
+
+.ov-odometer {
+  position: absolute;
+  top: 28px;
+  left: 0;
+  right: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.ov-odometer-tag {
+  font-family: 'Courier New', monospace;
+  font-size: 7.5px;
+  letter-spacing: 1.5px;
+  color: #dcd6c2;
+  background: rgba(10, 9, 8, 0.72);
+  padding: 1px 5px;
+}
+
+.ov-odometer-val {
+  font-family: 'Arial Black', 'Segoe UI Black', 'DejaVu Sans', Impact, sans-serif;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  color: #f4c542;
+  -webkit-text-stroke: 2.5px #070608;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 #070608;
+}
+
+.ov-flood {
+  position: absolute;
+  inset: 22px 10px 76px 10px;
+  display: none;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+
+.ov-flood-cell {
+  font-family: 'Arial Black', 'DejaVu Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 900;
+  color: rgba(248, 246, 242, 0.92);
+  -webkit-text-stroke: 1.6px #060608;
+  paint-order: stroke fill;
+}
+
+.ov-flood-cell.gold {
+  color: #f4c542;
+  font-size: 15px;
 }
 
 .ps1-callouts {

@@ -20,19 +20,23 @@ export class CaptionOverlay {
     container.appendChild(this.root);
   }
 
-  public update(chunk: WordTiming[], activeWord: WordTiming | null): void {
+  public update(chunk: WordTiming[], activeWord: WordTiming | null, isGold = false): void {
     const key =
       chunk.map((w) => `${w.word}@${w.startSec}`).join('|') +
-      `#${activeWord?.startSec ?? -1}`;
+      `#${activeWord?.startSec ?? -1}#${isGold ? 1 : 0}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
 
     this.root.replaceChildren();
+    this.root.classList.toggle('is-gold', isGold);
     if (chunk.length === 0) return;
 
     for (const item of chunk) {
       const span = document.createElement('span');
       span.className = 'ps1-caption-word';
+      if (isGold) {
+        span.classList.add('is-gold');
+      }
       if (activeWord && item.startSec === activeWord.startSec && item.word === activeWord.word) {
         span.classList.add('is-active');
       }

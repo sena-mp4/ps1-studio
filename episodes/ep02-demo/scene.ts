@@ -7,10 +7,10 @@ import type { CameraPreset, TimelineFrameState } from '../../src/engine/timeline
 import type { EpisodeSceneController } from '../../src/main.ts';
 import { createScultaCutawayPlanetProp } from '../../src/props/cutawayProp.ts';
 
-const CAMERA_PRESETS: Record<
+const CAMERA_PRESETS: Partial<Record<
   CameraPreset,
   { pos: [number, number, number]; target: [number, number, number] }
-> = {
+>> & { hero: { pos: [number, number, number]; target: [number, number, number] } } = {
   hero: { pos: [0.0, 1.46, 5.9], target: [0.0, 1.12, 0.0] },
   closeup: { pos: [-0.52, 1.54, 3.35], target: [-0.6, 1.38, 0.2] },
   cutaway: { pos: [0.56, 1.56, 4.95], target: [0.56, 1.5, -0.05] },
@@ -268,7 +268,7 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
     attr.needsUpdate = true;
 
     // Deterministic smooth camera preset transition (pure function of state!)
-    const preset = CAMERA_PRESETS[state.cameraPreset];
+    const preset = CAMERA_PRESETS[state.cameraPreset] ?? CAMERA_PRESETS.hero;
     const swayX = Math.sin(state.timeSec * 0.65) * 0.05;
     const swayY = Math.cos(state.timeSec * 0.5) * 0.025;
     smoothPos.set(preset.pos[0] + swayX, preset.pos[1] + swayY, preset.pos[2]);

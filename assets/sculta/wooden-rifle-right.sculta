@@ -1,0 +1,27 @@
+# Gnarled wooden oak rifle - RIGHT half (split flush at x = 0, solid boreless wood core)
+_cut_neg = box(1.2, 2.6, 1.4, at=(-0.6, 0.0, 0.0))
+
+_stock = box(0.11, 0.44, 0.22, at=(0.0, -0.58, -0.04)) | rot(10, 0, 0)
+_receiver = box(0.13, 0.42, 0.16, at=(0.0, -0.18, 0.04))
+_grip = box(0.08, 0.11, 0.22, at=(0.0, -0.34, -0.14)) | rot(-20, 0, 0)
+_mag = box(0.075, 0.13, 0.22, at=(0.0, -0.08, -0.15)) | rot(14, 0, 0)
+_fore = box(0.115, 0.42, 0.115, at=(0.0, 0.22, 0.05))
+_barrel = cyl(0.036, 0.48, z0=0.0) | rot(-90, 0, 0) | move(0.0, 0.34, 0.065)
+_knot1 = icosphere(0.072, subdiv=1) | move(0.02, -0.05, 0.09)
+_knot2 = icosphere(0.06, subdiv=1) | move(0.02, 0.24, 0.02)
+_sight = box(0.03, 0.05, 0.09, at=(0.0, 0.68, 0.08))
+
+_whole = _stock
+  | add(_receiver)
+  | add(_grip)
+  | add(_mag)
+  | add(_fore)
+  | add(_barrel)
+  | add(_knot1)
+  | add(_knot2)
+  | add(_sight)
+
+rifle_right = _whole
+  | cut(_cut_neg)
+  | flat()
+  | mat("oak_wood", color=(0.34, 0.22, 0.13), roughness=0.92)

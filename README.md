@@ -5,12 +5,13 @@ Code-driven **PlayStation 1 / Y2K gothic vertical 3D explainer video studio** (`
 Instead of screen recording, scenes expose a deterministic `window.seek(tSec)` hook. Headless Playwright captures crisp `270x480` frames and FFmpeg upscales 4x using nearest-neighbor (`flags=neighbor`) into razor-sharp `1080x1920` video mixed with narration, subtle ambient bed, and warm retro SFX.
 
 ## Pillars
-- Faceted low-poly geometry (`flatShading: true`), hard `BasicShadowMap` shadows, and high-contrast 3-point lighting
-- **Inverted-hull ink outlines** locked to the exact PS1 clip-space vertex-snapping grid
-- Watertight **Sculta** (`.sculta` -> `.glb`) cutaway hemispheres, core, and brutalist pedestal assets
-- Original Y2K / PS1 / RE4 gothic **Archivist** mascot (`Ps1ActorRig`) with `64x64` pixel-art face, periodic blinking, and lip-sync
-- **4x4 Bayer ordered dithering**, color quantization, and safe-area clamped UTF-8 Portuguese captions & callout pins
-- Auto-discovered episodes via `import.meta.glob` (`ep01-demo`, `ep02-demo`, and future episodes)
+- **Authentic Raw PS1/Y2K Look** — faceted low-poly silhouettes (`flatShading: true`), hard `BasicShadowMap` shadows, gritty `64x64`/`128x128` pixel-art canvas textures (`NearestFilter`, zero mipmaps), optional ink outlines for legacy demos
+- **Light CRT Post-Processing** — subtle rounded corners, matte-black TV bezel, delicate horizontal scanlines, edge vignette, Bayer 4x4 ordered dithering, and per-stage color grading (`re4-sepia`, `starry-diorama`, `re4-storm`)
+- **Lofted Anatomical PS1/PS2 Characters** — edge-loop `BufferGeometry` rigs (`presenterV2.ts` female, `ps1Npc.ts` male cast with 6 historical/tactical variants, legacy `archivistActor.ts`)
+- **Watertight Sculta Assets** — `.sculta` -> `.glb` hero props (`wooden-rifle-left/right.glb`, `stone-spider-robot.glb`, `menhir-stone.glb`, `bone-dice.glb`, plus demo assets)
+- **3-Stage Storyboard, FX & Overlays** — rapid camera cuts, pixel bursts, barrier grid, ghost echoes, rain sheets, lightning, floating water mirror + orbiting bees, Title Card, CCTV HUD, Golden Era Odometer, Climax Flood, and gold-emphasis UTF-8 PT-BR captions
+- **3-Layer Audio Engine** — ElevenLabs `/with-timestamps` TTS with `voiceGender` / `preferredVoiceNames` / `voiceName` auto-resolve, SHA-256 beat caching, sample-accurate FFmpeg `anullsrc` pause stitching, multi-act dark ambient + minor piano bed, and procedural foley SFX
+- Auto-discovered episodes via `import.meta.glob` (`ep01-o-homem-do-circulo`, `ep01-demo`, `ep02-demo`)
 
 ## Setup
 
@@ -44,13 +45,13 @@ npm run dev
 Free local draft render (quiet lo-fi pad + muted cadence tap, zero API credits):
 
 ```bash
-npm run render -- ep02-demo --draft
+npm run render -- ep01-o-homem-do-circulo --draft
 ```
 
 Production render with cached ElevenLabs narration:
 
 ```bash
-npm run render -- ep02-demo
+npm run render -- ep01-o-homem-do-circulo
 ```
 
 Verification gate:

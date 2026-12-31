@@ -1,0 +1,192 @@
+{
+  "id": "ep01-o-homem-do-circulo",
+  "title": "Arquivo 076 — O Homem do Círculo",
+  "fps": 30,
+  "crt": {
+    "enabled": true,
+    "curvature": 0.022,
+    "scanlineStrength": 0.11,
+    "vignetteStrength": 0.28,
+    "bezelSize": 0.015
+  },
+  "voice": {
+    "provider": "elevenlabs",
+    "voiceGender": "female",
+    "preferredVoiceNames": [
+      "Sarah",
+      "Laura",
+      "Lily",
+      "Jessica",
+      "Charlotte",
+      "Aria",
+      "Matilda",
+      "Rachel"
+    ],
+    "modelId": "eleven_multilingual_v2",
+    "voiceSettings": {
+      "stability": 0.44,
+      "similarity_boost": 0.78,
+      "style": 0.14,
+      "use_speaker_boost": true
+    }
+  },
+  "beats": [
+    {
+      "id": "b01_hook",
+      "text": "E se o sol só voltasse a nascer porque alguém precisa matar o mesmo homem todo ano?",
+      "pose": "explain",
+      "stage": "forest-fog",
+      "overlay": "title",
+      "cameraPreset": "presenter-intro",
+      "sfxCues": [
+        { "name": "wind", "offsetSec": 0, "volume": 0.14 },
+        { "name": "bell", "offsetSec": 0.25, "volume": 0.22 }
+      ],
+      "pauseAfterSec": 0.28
+    },
+    {
+      "id": "b02_ring",
+      "text": "Lá dentro de uma floresta europeia, um anel de pedras de cinco mil anos prende um homem que conversa com calma e fala línguas que já morreram.",
+      "pose": "thinking",
+      "stage": "forest-fog",
+      "cameraPreset": "aerial-circle",
+      "sfxCues": [
+        { "name": "footsteps", "offsetSec": 0.3, "volume": 0.16 },
+        { "name": "wind", "offsetSec": 2.4, "volume": 0.12 }
+      ],
+      "pauseAfterSec": 0.24
+    },
+    {
+      "id": "b03_barrier",
+      "text": "Os guardas levam comida e madeira pra ele o ano inteiro. Nenhuma bala atravessa o corpo dele, ele não sente dor, mas quando encosta na borda das pedras, ele nunca consegue sair dali.",
+      "pose": "point",
+      "stage": "diorama",
+      "cameraPreset": "diorama",
+      "goldPhrases": ["NUNCA CONSEGUE SAIR DALI"],
+      "sfxCues": [
+        { "name": "whoosh", "offsetSec": 0, "volume": 0.18 },
+        { "name": "barrierZap", "offsetSec": 4.2, "volume": 0.24 },
+        { "name": "pixelBurst", "offsetSec": 4.35, "volume": 0.2 }
+      ],
+      "pauseAfterSec": 0.26
+    },
+    {
+      "id": "b04_truce",
+      "text": "Quando o sol baixa no solstício de inverno, o trato recomeça. Um homem entra no círculo pra matar o prisioneiro antes de amanhecer. Se ele ficar vivo até o dia clarear, o inverno não vai embora.",
+      "pose": "explain",
+      "stage": "forest-fog",
+      "cameraPreset": "low-branches",
+      "goldPhrases": ["O INVERNO NÃO VAI EMBORA"],
+      "sfxCues": [
+        { "name": "bell", "offsetSec": 0.2, "volume": 0.18 },
+        { "name": "wind", "offsetSec": 1.6, "volume": 0.15 }
+      ],
+      "pauseAfterSec": 0.26
+    },
+    {
+      "id": "b05_eras",
+      "text": "Ao longo de séculos, guerreiros antigos e soldados modernos entraram ali pra cumprir o ritual. Só que toda vez que alguém cruza as pedras armado, as árvores do círculo copiam a arma na mesma hora.",
+      "pose": "surprised",
+      "stage": "forest-fog",
+      "overlay": "odometer",
+      "cameraPreset": "side-track",
+      "sfxCues": [
+        { "name": "tickingOdometer", "offsetSec": 0.15, "volume": 0.2 },
+        { "name": "woodCrack", "offsetSec": 3.4, "volume": 0.24 },
+        { "name": "tickingOdometer", "offsetSec": 4.6, "volume": 0.18 }
+      ],
+      "pauseAfterSec": 0.24
+    },
+    {
+      "id": "b06_rifle",
+      "text": "Se você carrega um fuzil, um galho de carvalho cresce com o mesmo formato nas mãos dele. Você abre a madeira e não acha cano nem gatilho, mas naquela noite ela cospe espinhos de obsidiana.",
+      "pose": "point",
+      "stage": "diorama",
+      "cameraPreset": "cutaway",
+      "cutaway": 1,
+      "goldPhrases": ["NÃO ACHA CANO NEM GATILHO"],
+      "labels": [
+        {
+          "id": "solid_wood",
+          "text": "MADEIRA MACIÇA",
+          "anchor": [-0.24, 0.22, 0.1],
+          "offsetPx": [0, -28],
+          "showAt": 0.24
+        },
+        {
+          "id": "obsidian",
+          "text": "OBSIDIANA",
+          "anchor": [0.16, -0.1, 0.12],
+          "offsetPx": [0, 32],
+          "showAt": 0.38
+        }
+      ],
+      "sfxCues": [
+        { "name": "whoosh", "offsetSec": 0, "volume": 0.18 },
+        { "name": "woodCrack", "offsetSec": 0.65, "volume": 0.2 },
+        { "name": "slice", "offsetSec": 2.1, "volume": 0.24 }
+      ],
+      "pauseAfterSec": 0.26
+    },
+    {
+      "id": "b07_robot",
+      "text": "Um engenheiro decidiu enganar o ritual e guiou um robô armado por controle remoto até o meio das pedras. O prisioneiro saltou em cima da máquina e esmagou a câmera com uma pedra.",
+      "pose": "thinking",
+      "stage": "forest-fog",
+      "overlay": "cctv",
+      "cameraPreset": "cctv-robot",
+      "cutaway": 0,
+      "sfxCues": [
+        { "name": "cctvBeep", "offsetSec": 0.05, "volume": 0.18 },
+        { "name": "pixelBurst", "offsetSec": 4.9, "volume": 0.24 },
+        { "name": "staticBurst", "offsetSec": 5.1, "volume": 0.26 }
+      ],
+      "pauseAfterSec": 0.28
+    },
+    {
+      "id": "b08_storm",
+      "text": "Minutos depois, a terra rasgou na chuva lá fora. As árvores montaram uma cópia do robô feita de pedra e galhos, andando sobre doze patas de cervo, e apontaram os tubos de madeira pro trailer. Lá dentro do círculo, o prisioneiro mexia abelhas e flores sobre um quadrado de água flutuando pra controlar a coisa.",
+      "pose": "surprised",
+      "stage": "storm-night",
+      "cameraPreset": "storm-reveal",
+      "sfxCues": [
+        { "name": "rain", "offsetSec": 0, "volume": 0.22 },
+        { "name": "thunder", "offsetSec": 0.9, "volume": 0.26 },
+        { "name": "crumble", "offsetSec": 2.8, "volume": 0.22 },
+        { "name": "rain", "offsetSec": 4.5, "volume": 0.2 },
+        { "name": "thunder", "offsetSec": 7.6, "volume": 0.22 }
+      ],
+      "pauseAfterSec": 0.22
+    },
+    {
+      "id": "b09_echoes",
+      "text": "O comandante percebeu que o duelo não podia empatar e atirou no próprio engenheiro. A máquina de pedra desabou na lama. Quando finalmente matam o prisioneiro, o corpo dele afunda na terra e brota de novo no barril central quando o verão volta.",
+      "pose": "explain",
+      "stage": "storm-night",
+      "cameraPreset": "ghost-echo",
+      "goldPhrases": ["O DUELO NÃO PODIA EMPATAR"],
+      "sfxCues": [
+        { "name": "rain", "offsetSec": 0, "volume": 0.16 },
+        { "name": "gunshotMuffled", "offsetSec": 2.2, "volume": 0.28 },
+        { "name": "crumble", "offsetSec": 3.8, "volume": 0.24 },
+        { "name": "pixelBurst", "offsetSec": 7.4, "volume": 0.18 }
+      ],
+      "pauseAfterSec": 0.28
+    },
+    {
+      "id": "b10_dice_loop",
+      "text": "E o motivo de ele ficar preso ali há cinco mil anos cabe na palma da mão. Ele perdeu uma aposta jogando dados de osso. Agora me responde...",
+      "pose": "explain",
+      "stage": "forest-fog",
+      "overlay": "flood",
+      "cameraPreset": "dice-closeup",
+      "goldPhrases": ["PERDEU UMA APOSTA JOGANDO DADOS DE OSSO"],
+      "sfxCues": [
+        { "name": "tickingOdometer", "offsetSec": 0.05, "volume": 0.18 },
+        { "name": "diceRoll", "offsetSec": 3.6, "volume": 0.24 },
+        { "name": "saveChime", "offsetSec": 5.9, "volume": 0.2 }
+      ],
+      "pauseAfterSec": 0.32
+    }
+  ]
+}

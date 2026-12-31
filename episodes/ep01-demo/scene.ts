@@ -12,7 +12,7 @@ export interface EpisodeSceneController {
   dispose(): void;
 }
 
-const CAMERA_PRESETS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
+const CAMERA_PRESETS: Partial<Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }>> & { hero: { pos: [number, number, number]; target: [number, number, number] } } = {
   hero: { pos: [0.15, 1.55, 4.35], target: [0.05, 1.25, 0] },
   closeup: { pos: [-0.45, 1.72, 2.75], target: [-0.55, 1.48, 0] },
   cutaway: { pos: [0.65, 1.52, 3.05], target: [0.48, 1.42, 0] },
@@ -73,7 +73,7 @@ export function createDemoScene(viewWidth = 270, viewHeight = 480): EpisodeScene
     planet.setProgress(state.cutaway.progress, state.timeSec);
 
     // Smooth camera preset framing with slight deterministic sway
-    const preset = CAMERA_PRESETS[state.cameraPreset];
+    const preset = CAMERA_PRESETS[state.cameraPreset] ?? CAMERA_PRESETS.hero;
     const swayX = Math.sin(state.timeSec * 0.8) * 0.08;
     const swayY = Math.cos(state.timeSec * 0.6) * 0.03;
     camera.position.set(preset.pos[0] + swayX, preset.pos[1] + swayY, preset.pos[2]);

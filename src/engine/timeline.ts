@@ -6,9 +6,53 @@ export type PoseName =
   | 'thinking'
   | 'surprised';
 
-export type CameraPreset = 'hero' | 'closeup' | 'cutaway' | 'wide';
+export type StageId = 'studio' | 'forest-fog' | 'diorama' | 'storm-night';
 
-export type SfxCueName = 'pop' | 'slice' | 'whoosh' | 'ding';
+export type OverlayType = 'none' | 'title' | 'cctv' | 'odometer' | 'flood';
+
+export type CameraPreset =
+  | 'hero'
+  | 'closeup'
+  | 'cutaway'
+  | 'wide'
+  | 'over-shoulder'
+  | 'presenter-intro'
+  | 'aerial-circle'
+  | 'low-branches'
+  | 'side-track'
+  | 'diorama'
+  | 'cctv-robot'
+  | 'storm-reveal'
+  | 'ghost-echo'
+  | 'dice-closeup'
+  | 'loop-outro';
+
+export type SfxCueName =
+  | 'pop'
+  | 'slice'
+  | 'whoosh'
+  | 'ding'
+  | 'wind'
+  | 'bell'
+  | 'pixelBurst'
+  | 'barrierZap'
+  | 'footsteps'
+  | 'tickingOdometer'
+  | 'woodCrack'
+  | 'cctvBeep'
+  | 'staticBurst'
+  | 'rain'
+  | 'thunder'
+  | 'gunshotMuffled'
+  | 'crumble'
+  | 'diceRoll'
+  | 'saveChime';
+
+export interface SfxCueItem {
+  name: SfxCueName;
+  offsetSec?: number;
+  volume?: number;
+}
 
 export interface CalloutLabel {
   id: string;
@@ -25,26 +69,51 @@ export interface ScriptBeat {
   id: string;
   text: string;
   pose: PoseName;
+  stage?: StageId;
+  eraLabel?: string;
+  overlay?: OverlayType;
+  goldPhrases?: string[];
+  emphasis?: 'normal' | 'gold';
+  fx?: string[];
   cameraPreset?: CameraPreset;
   /** Target cutaway open amount (0 = closed, 1 = sliced open) */
   cutaway?: number;
   labels?: CalloutLabel[];
   sfx?: SfxCueName;
+  sfxCues?: SfxCueItem[];
   /** Optional silence gap after beat in seconds */
   pauseAfterSec?: number;
+}
+
+export interface ElevenLabsVoiceSettings {
+  stability?: number;
+  similarity_boost?: number;
+  style?: number;
+  use_speaker_boost?: boolean;
 }
 
 export interface EpisodeVoiceConfig {
   provider: 'elevenlabs' | 'draft';
   voiceId?: string;
   voiceName?: string;
+  voiceGender?: 'female' | 'male';
+  preferredVoiceNames?: string[];
   modelId?: string;
+  voiceSettings?: ElevenLabsVoiceSettings;
 }
 
 export interface EpisodeScript {
   id: string;
   title: string;
   fps?: number;
+  /** Optional CRT shader override for the episode */
+  crt?: {
+    enabled?: boolean;
+    curvature?: number;
+    scanlineStrength?: number;
+    vignetteStrength?: number;
+    bezelSize?: number;
+  };
   voice: EpisodeVoiceConfig;
   beats: ScriptBeat[];
 }
@@ -78,6 +147,13 @@ export interface TimelineFrameState {
   beatIndex: number;
   beat: ScriptBeat;
   beatProgress: number;
+  stage: StageId;
+  stageProgress: number;
+  overlay: OverlayType;
+  eraLabel: string | null;
+  emphasis: 'normal' | 'gold';
+  isGoldCaption: boolean;
+  fx: string[];
   previousPose: PoseName;
   activePose: PoseName;
   poseBlend: number;
@@ -254,6 +330,61 @@ export function getTimelineDuration(beats: ScriptBeat[], words: WordTiming[]): n
   return Math.max(0.5, lastSpan?.endSec ?? 0.5, (lastWord?.endSec ?? 0) + 0.35);
 }
 
+function normalizeMatchToken(text: string): string {
+  return text
+    .normalize('NFC')
+    .toLocaleLowerCase('pt-BR')
+    .replace(/^[.,;:!?"'«»()\[\]—–-]+|[.,;:!?"'«»()\[\]—–-]+$/g, '')
+    .trim();
+}
+
+/**
+ * Pure helper: determines whether the currently displayed caption chunk matches any gold emphasis phrase.
+ * Matches full phrase containment inside the beat window around the active word index.
+ */
+export function isChunkMatchingGoldPhrase(
+  beatWords: WordTiming[],
+  chunk: WordTiming[],
+  goldPhrases?: string[],
+  emphasis?: 'normal' | 'gold',
+): boolean {
+  if (emphasis === 'gold') return true;
+  if (!goldPhrases || goldPhrases.length === 0 || chunk.length === 0 || beatWords.length === 0) {
+    return false;
+  }
+
+  const normBeat = beatWords.map((w) => normalizeMatchToken(w.word));
+  const chunkStartIdx = beatWords.findIndex(
+    (w) => w.startSec === chunk[0]!.startSec && w.word === chunk[0]!.word,
+  );
+  if (chunkStartIdx < 0) return false;
+  const chunkEndIdx = Math.min(beatWords.length - 1, chunkStartIdx + chunk.length - 1);
+
+  for (const rawPhrase of goldPhrases) {
+    const phraseTokens = rawPhrase
+      .split(/\s+/)
+      .map(normalizeMatchToken)
+      .filter((t) => t.length > 0);
+    if (phraseTokens.length === 0 || phraseTokens.length > normBeat.length) continue;
+
+    for (let i = 0; i <= normBeat.length - phraseTokens.length; i++) {
+      let ok = true;
+      for (let j = 0; j < phraseTokens.length; j++) {
+        if (normBeat[i + j] !== phraseTokens[j]) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        const phraseEnd = i + phraseTokens.length - 1;
+        // True if this chunk overlaps the matched gold phrase
+        if (chunkEndIdx >= i && chunkStartIdx <= phraseEnd) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * Evaluates a deterministic TimelineFrameState at time `tSec`.
  */
@@ -283,6 +414,29 @@ export function evaluateTimeline(
 
   const beatDuration = Math.max(0.05, activeSpan.endSec - activeSpan.startSec);
   const beatProgress = clamp01((timeSec - activeSpan.startSec) / beatDuration);
+
+  // Resolve stage (inherits previous beat stage if omitted; default 'studio')
+  const resolvedStages: StageId[] = [];
+  let lastStage: StageId = 'studio';
+  for (const b of beats) {
+    if (b.stage) lastStage = b.stage;
+    resolvedStages.push(lastStage);
+  }
+  const stage: StageId = resolvedStages[activeSpan.index] ?? 'studio';
+
+  // Continuous stage progress across contiguous beats sharing the same stage
+  let stageStartIdx = activeSpan.index;
+  while (stageStartIdx > 0 && resolvedStages[stageStartIdx - 1] === stage) stageStartIdx--;
+  let stageEndIdx = activeSpan.index;
+  while (stageEndIdx < spans.length - 1 && resolvedStages[stageEndIdx + 1] === stage) stageEndIdx++;
+  const stageStartSec = spans[stageStartIdx]!.startSec;
+  const stageEndSec = spans[stageEndIdx]!.endSec;
+  const stageProgress = clamp01((timeSec - stageStartSec) / Math.max(0.05, stageEndSec - stageStartSec));
+
+  const overlay: OverlayType = activeSpan.beat.overlay ?? 'none';
+  const eraLabel: string | null = activeSpan.beat.eraLabel ?? null;
+  const emphasis: 'normal' | 'gold' = activeSpan.beat.emphasis ?? 'normal';
+  const fx: string[] = activeSpan.beat.fx ?? [];
 
   // Previous beat state for smooth interpolation
   const prevBeat = activeSpan.index > 0 ? beats[activeSpan.index - 1]! : activeSpan.beat;
@@ -327,6 +481,7 @@ export function evaluateTimeline(
   for (let i = 0; i < words.length; i++) {
     if (words[i]!.beatId === activeSpan.beat.id) beatWordIndices.push(i);
   }
+  const beatWords = beatWordIndices.map((idx) => words[idx]!).filter(Boolean);
 
   let captionChunk: WordTiming[] = [];
   if (beatWordIndices.length > 0) {
@@ -336,6 +491,13 @@ export function evaluateTimeline(
     const sliceIndices = beatWordIndices.slice(chunkStartLocal, chunkStartLocal + chunkSize);
     captionChunk = sliceIndices.map((idx) => words[idx]!).filter(Boolean);
   }
+
+  const isGoldCaption = isChunkMatchingGoldPhrase(
+    beatWords,
+    captionChunk,
+    activeSpan.beat.goldPhrases,
+    emphasis,
+  );
 
   // Smooth syllable-style lip-sync envelope
   let mouthOpen = 0;
@@ -368,6 +530,13 @@ export function evaluateTimeline(
     beatIndex: activeSpan.index,
     beat: activeSpan.beat,
     beatProgress,
+    stage,
+    stageProgress,
+    overlay,
+    eraLabel,
+    emphasis,
+    isGoldCaption,
+    fx,
     previousPose,
     activePose,
     poseBlend,

@@ -74,11 +74,26 @@ async function main() {
   const spans = deriveBeatSpans(script.beats, audioResult.words);
   const sfxInputs = [];
   for (const span of spans) {
-    if (!span.beat.sfx) continue;
-    const wavPath = path.join(sfxDir, `${span.beat.id}-${span.beat.sfx}.wav`);
-    generateSfxWav(span.beat.sfx, wavPath);
-    const delayMs = Math.max(0, Math.round(span.startSec * 1000));
-    sfxInputs.push({ path: wavPath, delayMs });
+    const cues = [];
+    if (span.beat.sfx) {
+      cues.push({ name: span.beat.sfx, offsetSec: 0, volume: 0.22 });
+    }
+    if (Array.isArray(span.beat.sfxCues)) {
+      for (const item of span.beat.sfxCues) {
+        cues.push({
+          name: item.name,
+          offsetSec: item.offsetSec ?? 0,
+          volume: item.volume ?? 0.22,
+        });
+      }
+    }
+    for (let c = 0; c < cues.length; c++) {
+      const cue = cues[c];
+      const wavPath = path.join(sfxDir, `${span.beat.id}-${c}-${cue.name}.wav`);
+      generateSfxWav(cue.name, wavPath);
+      const delayMs = Math.max(0, Math.round((span.startSec + cue.offsetSec) * 1000));
+      sfxInputs.push({ path: wavPath, delayMs, volume: cue.volume });
+    }
   }
 
   // Start ephemeral Vite dev server
@@ -151,13 +166,14 @@ async function main() {
     const totalAudioInputs = 2 + sfxInputs.length;
     const filterParts = [
       '[1:a]volume=1.0[narr]',
-      '[2:a]volume=0.075[amb]',
+      '[2:a]volume=0.095[amb]',
     ];
     const mixLabels = ['[narr]', '[amb]'];
     for (let i = 0; i < sfxInputs.length; i++) {
       const sfx = sfxInputs[i];
       const idx = i + 3;
-      filterParts.push(`[${idx}:a]adelay=${sfx.delayMs}|${sfx.delayMs},volume=0.20[sfx${i}]`);
+      const vol = (sfx.volume ?? 0.22).toFixed(2);
+      filterParts.push(`[${idx}:a]adelay=${sfx.delayMs}|${sfx.delayMs},volume=${vol}[sfx${i}]`);
       mixLabels.push(`[sfx${i}]`);
     }
     filterParts.push(

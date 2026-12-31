@@ -1,7 +1,8 @@
 import type * as THREE from 'three';
 import './style.css';
 import { CaptionOverlay } from './engine/captions.ts';
-import { Ps1Renderer } from './engine/ps1Renderer.ts';
+import { NarrativeOverlays } from './engine/overlays.ts';
+import { Ps1Renderer, type ColorGradePreset } from './engine/ps1Renderer.ts';
 import {
   buildDraftWordTimings,
   evaluateTimeline,
@@ -17,6 +18,8 @@ export interface EpisodeSceneController {
   readonly camera: THREE.PerspectiveCamera;
   /** Optional promise awaited before signaling __PS1_STUDIO_READY__ (e.g. GLTF loading). */
   readonly ready?: Promise<void>;
+  /** Optional per-frame color grade & glitch feedback for Light CRT post pass. */
+  getPostEffects?: (state: TimelineFrameState) => { grade?: ColorGradePreset; glitch?: number };
   update(state: TimelineFrameState): ProjectedCallout[];
   dispose(): void;
 }
@@ -97,8 +100,9 @@ async function boot(): Promise<void> {
     canvas,
     internalWidth: INTERNAL_WIDTH,
     internalHeight: INTERNAL_HEIGHT,
-    ditherStrength: 0.55,
+    ditherStrength: 0.52,
     colorLevels: 31,
+    crt: script.crt,
   });
   const episodeScene = factory(INTERNAL_WIDTH, INTERNAL_HEIGHT);
   if (episodeScene.ready) {
@@ -106,6 +110,7 @@ async function boot(): Promise<void> {
   }
 
   const captions = new CaptionOverlay(stage);
+  const overlays = new NarrativeOverlays(stage);
   const callouts = new CalloutOverlay(stage);
 
   scrubber.max = durationSec.toFixed(3);
@@ -119,8 +124,14 @@ async function boot(): Promise<void> {
     currentTime = Math.max(0, Math.min(tSec, durationSec));
     const state = evaluateTimeline(script, words, currentTime, 3);
     const projectedLabels = episodeScene.update(state);
+    if (episodeScene.getPostEffects) {
+      const fx = episodeScene.getPostEffects(state);
+      ps1.setColorGrade(fx.grade ?? 'neutral');
+      ps1.setGlitch(fx.glitch ?? 0, currentTime);
+    }
     ps1.render(episodeScene.scene, episodeScene.camera);
-    captions.update(state.captionChunk, state.activeWord);
+    captions.update(state.captionChunk, state.activeWord, state.isGoldCaption);
+    overlays.update(state);
     callouts.update(projectedLabels);
 
     scrubber.value = currentTime.toFixed(3);
@@ -171,6 +182,7 @@ async function boot(): Promise<void> {
   window.addEventListener('beforeunload', () => {
     cancelAnimationFrame(rafId);
     captions.dispose();
+    overlays.dispose();
     callouts.dispose();
     episodeScene.dispose();
     ps1.dispose();
