@@ -1,0 +1,37 @@
+# Low-poly tactical modern rifle (Y = muzzle forward, Z = up, grip near origin)
+# Crisp silhouette readable at 270x480 PS1 resolution
+_stock_butt = extrude2d([(-0.62, -0.09), (-0.56, -0.09), (-0.56, 0.09), (-0.62, 0.075)], -0.026, 0.026, plane="yz")
+_stock_arm = extrude2d([(-0.58, 0.005), (-0.28, 0.005), (-0.28, 0.075), (-0.58, 0.068)], -0.022, 0.022, plane="yz")
+_stock_cheek = box(0.052, 0.16, 0.04, at=(0.0, -0.44, 0.082))
+
+_receiver = extrude2d([(-0.29, -0.015), (0.14, -0.015), (0.14, 0.095), (-0.29, 0.095)], -0.036, 0.036, plane="yz")
+_upper_rail = box(0.042, 0.66, 0.024, at=(0.0, 0.06, 0.106))
+_carry_sight = extrude2d([(-0.25, 0.112), (-0.17, 0.112), (-0.19, 0.155), (-0.23, 0.155)], -0.02, 0.02, plane="yz")
+_front_sight = extrude2d([(0.54, 0.075), (0.60, 0.075), (0.58, 0.152), (0.555, 0.152)], -0.016, 0.016, plane="yz")
+
+_handguard = extrude2d([(0.12, 0.012), (0.50, 0.018), (0.50, 0.092), (0.12, 0.095)], -0.038, 0.038, plane="yz")
+_barrel = cyl(0.019, 0.38, z0=0.0, segs=8) | rot(-90, 0, 0) | move(0.0, 0.44, 0.056)
+_muzzle = cyl(0.027, 0.075, z0=0.0, segs=8) | rot(-90, 0, 0) | move(0.0, 0.78, 0.056)
+
+_grip = extrude2d([(-0.24, -0.005), (-0.16, -0.005), (-0.22, -0.175), (-0.285, -0.162)], -0.023, 0.023, plane="yz")
+_tguard = extrude2d([(-0.18, -0.01), (-0.06, -0.01), (-0.075, -0.075), (-0.175, -0.075)], -0.014, 0.014, plane="yz")
+_mag = extrude2d([(-0.04, -0.005), (0.065, -0.005), (0.095, -0.225), (0.0, -0.235)], -0.024, 0.024, plane="yz")
+
+polymer = _stock_butt
+  | add(_stock_arm)
+  | add(_stock_cheek)
+  | add(_handguard)
+  | add(_grip)
+  | add(_mag)
+  | flat()
+  | mat("rifle_polymer", color=(0.14, 0.145, 0.155), roughness=0.72)
+
+steel = _receiver
+  | add(_upper_rail)
+  | add(_carry_sight)
+  | add(_front_sight)
+  | add(_tguard)
+  | add(_barrel)
+  | add(_muzzle)
+  | flat()
+  | mat("rifle_steel", color=(0.28, 0.30, 0.33), metallic=0.82, roughness=0.42)

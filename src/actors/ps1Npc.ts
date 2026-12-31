@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import {
-  createHairStrandTexture,
-  createJacketFabricTexture,
-  createSkinTexture,
-} from '../engine/canvasTextures.ts';
-import { createPs1Material } from '../engine/ps1Materials.ts';
+  attachInkOutline,
+  createPs1CelMaterial,
+  updateCelEnvironment,
+} from '../engine/ps1Materials.ts';
+import { computeWalkCycle, stepTimeFps } from './acting.ts';
 import {
   buildLoftedGeometry,
   buildSculptedHeadGeometry,
@@ -23,91 +23,52 @@ export type NpcAction =
   | 'idle'
   | 'walk'
   | 'sit'
+  | 'sitByFire'
+  | 'paceFire'
   | 'aim'
+  | 'lungeStrike'
+  | 'recoilBack'
   | 'smash'
+  | 'handOverWater'
+  | 'flipSwitch'
   | 'sinkIntoSoil'
   | 'ghostEcho';
 
 export interface Ps1NpcRig {
   readonly group: THREE.Group;
   readonly weaponMount: THREE.Group;
+  attachWeapon(weaponObj: THREE.Object3D): void;
   setAction(action: NpcAction, timeSec: number, progress?: number): void;
   setOpacity(opacity: number): void;
+  setEnvironment(env: {
+    fogColor?: THREE.ColorRepresentation;
+    fogDensity?: number;
+    warmLightPos?: [number, number, number];
+    warmLightColor?: THREE.ColorRepresentation;
+    warmLightIntensity?: number;
+    bounceSkyColor?: THREE.ColorRepresentation;
+    bounceGroundColor?: THREE.ColorRepresentation;
+  }): void;
   dispose(): void;
-}
-
-function makeNpcFaceTexture(variant: NpcVariant): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-
-  const isPrisoner = variant === 'prisoner';
-  ctx.fillStyle = isPrisoner ? '#d5c9be' : '#caa892';
-  ctx.fillRect(0, 0, 64, 64);
-
-  // Subtle jaw / brow shadow
-  ctx.fillStyle = isPrisoner ? '#b9ada2' : '#ab8a75';
-  ctx.fillRect(0, 0, 64, 8);
-  ctx.fillRect(8, 52, 48, 12);
-
-  // Ancient blue woad war-paint stripes on Prisoner & Gaul
-  if (variant === 'prisoner' || variant === 'gaul-spearman') {
-    ctx.fillStyle = '#2d588a';
-    ctx.fillRect(8, 32, 16, 4);
-    ctx.fillRect(40, 32, 16, 4);
-    ctx.fillRect(10, 38, 12, 3);
-    ctx.fillRect(42, 38, 12, 3);
-  }
-
-  // Deep brow & eyes (Half-Life / RE4 stern look)
-  ctx.fillStyle = '#181414';
-  ctx.fillRect(13, 18, 14, 3);
-  ctx.fillRect(37, 18, 14, 3);
-  ctx.fillStyle = '#e6e2dc';
-  ctx.fillRect(16, 23, 8, 5);
-  ctx.fillRect(40, 23, 8, 5);
-  ctx.fillStyle = '#1e1a18';
-  ctx.fillRect(18, 23, 4, 5);
-  ctx.fillRect(42, 23, 4, 5);
-
-  // Nose shadow
-  ctx.fillStyle = '#997d6b';
-  ctx.fillRect(30, 26, 4, 10);
-  ctx.fillStyle = '#6f5648';
-  ctx.fillRect(28, 36, 8, 2);
-
-  // Firm mouth + subtle stubble
-  if (variant === 'prisoner' || variant === 'commander' || variant === 'gaul-spearman') {
-    ctx.fillStyle = 'rgba(55,45,38,0.35)';
-    ctx.fillRect(14, 42, 36, 14);
-  }
-  ctx.fillStyle = '#4f302c';
-  ctx.fillRect(24, 45, 16, 2);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }
 
 const VARIANT_PALETTE: Record<
   NpcVariant,
-  { tunic: string; seam: string; pants: string; boot: number; hair: string; woad?: boolean }
+  { tunic: number; tunicShadow: number; pants: number; boot: number; hair: number; skin: string; woad?: boolean; beard?: boolean }
 > = {
-  prisoner: { tunic: '#6b6352', seam: '#494235', pants: '#3b372e', boot: 0x2a221a, hair: '#2c241d', woad: true },
-  'gaul-spearman': { tunic: '#75422e', seam: '#4e2a1c', pants: '#4d4736', boot: 0x2d2118, hair: '#4a3322', woad: true },
-  'medieval-knight': { tunic: '#6c7278', seam: '#474c52', pants: '#393e44', boot: 0x22252a, hair: '#2a2420' },
-  'modern-agent': { tunic: '#2f3530', seam: '#1e221e', pants: '#232624', boot: 0x131413, hair: '#1d1c1b' },
-  engineer: { tunic: '#586475', seam: '#3b434f', pants: '#2d323a', boot: 0x1c1c1e, hair: '#2b2420' },
-  commander: { tunic: '#383d33', seam: '#232620', pants: '#262922', boot: 0x171815, hair: '#3e3d3a' },
+  prisoner: { tunic: 0x6b6352, tunicShadow: 0x3b362d, pants: 0x39342b, boot: 0x221b15, hair: 0x261f19, skin: '#c8bfb8', woad: true, beard: true },
+  'gaul-spearman': { tunic: 0x7d452e, tunicShadow: 0x452216, pants: 0x4d4736, boot: 0x251a12, hair: 0x4a3220, skin: '#c4a48e', woad: true, beard: true },
+  'medieval-knight': { tunic: 0x6f757c, tunicShadow: 0x393e44, pants: 0x383d44, boot: 0x1e2024, hair: 0x28221e, skin: '#c4a691' },
+  'modern-agent': { tunic: 0x343b34, tunicShadow: 0x1b1f1b, pants: 0x242825, boot: 0x111211, hair: 0x1a1918, skin: '#c1a18c' },
+  engineer: { tunic: 0x566478, tunicShadow: 0x2c3440, pants: 0x2c3139, boot: 0x19191b, hair: 0x2c2420, skin: '#c4a48e' },
+  commander: { tunic: 0x3c4237, tunicShadow: 0x1d211a, pants: 0x262922, boot: 0x141512, hair: 0x403e3b, skin: '#bfa18c', beard: true },
 };
 
 /**
- * Reusable lofted PS1/PS2 masculine humanoid NPC (~1.78m, ~7.6 heads tall, NO thick cartoon outlines).
+ * Matching sculpted masculine PS1/PS2 NPC (~5.8 heads stylized, 1.78m tall):
+ * Broader squared shoulders, structured chest, narrower hips, angular calves, sturdy boots,
+ * stronger jaw & brow, blinking 64x64 pixel face, cel shading + subtle crisp ink outline,
+ * and Sculta weapon mount!
  */
 export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig {
   const group = new THREE.Group();
@@ -115,54 +76,133 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
   const pal = VARIANT_PALETTE[variant];
 
   const disposables: Array<{ dispose: () => void }> = [];
+  const celMats: THREE.ShaderMaterial[] = [];
   const track = <T extends { dispose: () => void }>(item: T): T => {
     disposables.push(item);
     return item;
   };
 
-  const tunicTex = track(createJacketFabricTexture(pal.tunic, pal.seam));
-  const pantsTex = track(createJacketFabricTexture(pal.pants, '#18181a'));
-  const skinTex = track(createSkinTexture(variant === 'prisoner' ? '#d4c8bc' : '#c8a68e', Boolean(pal.woad)));
-  const hairTex = track(createHairStrandTexture(pal.hair, '#3c3630'));
-  const faceTex = track(makeNpcFaceTexture(variant));
-
-  const mats: THREE.MeshLambertMaterial[] = [];
-  const makeMat = (opts: Parameters<typeof createPs1Material>[0]): THREE.MeshLambertMaterial => {
-    const m = track(createPs1Material(opts));
-    if (ghostMode) {
-      m.transparent = true;
-      m.opacity = 0.42;
-      m.depthWrite = false;
-    }
-    mats.push(m);
+  const makeMat = (
+    color: THREE.ColorRepresentation,
+    shadowColor: THREE.ColorRepresentation,
+    map?: THREE.Texture,
+    edgeWear = 0.14,
+  ): THREE.ShaderMaterial => {
+    const m = track(
+      createPs1CelMaterial({
+        color,
+        shadowColor,
+        map,
+        edgeWear,
+        edgeWearColor: 0xbac0c8,
+        cavityAo: 0.2,
+        transparent: ghostMode,
+        opacity: ghostMode ? 0.42 : 1,
+      }),
+    );
+    celMats.push(m);
     return m;
   };
 
-  const tunicMat = makeMat({ map: tunicTex });
-  const pantsMat = makeMat({ map: pantsTex });
-  const skinMat = makeMat({ map: skinTex });
-  const hairMat = makeMat({ map: hairTex });
-  const faceMat = makeMat({ map: faceTex, emissive: 0x181310, emissiveIntensity: 0.1 });
-  const bootMat = makeMat({ color: pal.boot });
-  const metalMat = makeMat({ color: 0x7e858c });
-  const woodMat = makeMat({ color: 0x4f3822 });
+  // Blinking 64x64 masculine pixel face canvas
+  const faceCanvas = document.createElement('canvas');
+  faceCanvas.width = 64;
+  faceCanvas.height = 64;
+  const fctx = faceCanvas.getContext('2d')!;
+  fctx.imageSmoothingEnabled = false;
+  const faceTex = track(new THREE.CanvasTexture(faceCanvas));
+  faceTex.magFilter = THREE.NearestFilter;
+  faceTex.minFilter = THREE.NearestFilter;
+  faceTex.generateMipmaps = false;
+  faceTex.colorSpace = THREE.SRGBColorSpace;
+
+  let lastBlink = -1;
+  const drawFace = (blink: boolean): void => {
+    const key = blink ? 1 : 0;
+    if (key === lastBlink) return;
+    lastBlink = key;
+
+    fctx.fillStyle = pal.skin;
+    fctx.fillRect(0, 0, 64, 64);
+
+    // Subtle stern brow & jaw shadow
+    fctx.fillStyle = 'rgba(20,16,18,0.16)';
+    fctx.fillRect(0, 0, 64, 10);
+    fctx.fillRect(6, 50, 52, 14);
+
+    // Ancient blue woad stripes for Prisoner & Gaul
+    if (pal.woad) {
+      fctx.fillStyle = '#2d588a';
+      fctx.fillRect(8, 32, 16, 4);
+      fctx.fillRect(40, 32, 16, 4);
+      fctx.fillRect(10, 38, 12, 3);
+      fctx.fillRect(42, 38, 12, 3);
+    }
+
+    // Stronger masculine brows
+    fctx.fillStyle = '#181312';
+    fctx.fillRect(12, 18, 15, 4);
+    fctx.fillRect(37, 18, 15, 4);
+
+    if (blink) {
+      fctx.fillStyle = '#161212';
+      fctx.fillRect(15, 25, 10, 2);
+      fctx.fillRect(39, 25, 10, 2);
+    } else {
+      fctx.fillStyle = '#e5e0d9';
+      fctx.fillRect(15, 23, 9, 5);
+      fctx.fillRect(40, 23, 9, 5);
+      fctx.fillStyle = '#191614';
+      fctx.fillRect(18, 23, 4, 5);
+      fctx.fillRect(42, 23, 4, 5);
+    }
+
+    // Nose shadow
+    fctx.fillStyle = 'rgba(70,48,40,0.38)';
+    fctx.fillRect(30, 26, 4, 10);
+    fctx.fillStyle = 'rgba(40,26,22,0.52)';
+    fctx.fillRect(28, 36, 8, 2);
+
+    if (pal.beard) {
+      fctx.fillStyle = 'rgba(45,38,32,0.36)';
+      fctx.fillRect(14, 42, 36, 15);
+    }
+    fctx.fillStyle = '#3d2420';
+    fctx.fillRect(24, 45, 16, 2);
+    faceTex.needsUpdate = true;
+  };
+  drawFace(false);
+
+  const tunicMat = makeMat(pal.tunic, pal.tunicShadow);
+  const pantsMat = makeMat(pal.pants, 0x161619);
+  const skinMat = makeMat(pal.skin, 0x7d6c64);
+  const hairMat = makeMat(pal.hair, 0x0b0a0c);
+  const faceMat = makeMat(0xffffff, 0xbab4ae, faceTex, 0.08);
+  const bootMat = makeMat(pal.boot, 0x09080a, undefined, 0.22);
+  const metalMat = makeMat(0x889098, 0x3b4046, undefined, 0.34);
+
+  const outlineMesh = (m: THREE.Mesh, t = 0.011): void => {
+    if (ghostMode) return;
+    const o = attachInkOutline(m, t, [135, 240], 0x0a080c);
+    track(o.material);
+  };
 
   const bodyPivot = new THREE.Group();
   group.add(bodyPivot);
 
-  // Masculine sculpted legs (broader thighs, angular calves, sturdy boots grounded at y = 0)
+  // Masculine angular calves & sturdy flat boots grounded at y = 0 (~1.78m total)
   const makeLeg = (xPos: number): THREE.Group => {
     const hip = new THREE.Group();
-    hip.position.set(xPos, 0.94, 0);
+    hip.position.set(xPos, 0.90, 0);
 
     const legGeo = track(
       buildLoftedGeometry(
         [
-          { y: -0.82, rx: 0.068, rz: 0.072 }, // Ankle
-          { y: -0.58, rx: 0.084, rz: 0.088, oz: -0.01, backScale: 1.15 }, // Calf
-          { y: -0.4, rx: 0.078, rz: 0.082, oz: 0.01, frontScale: 1.14 },  // Knee
-          { y: -0.18, rx: 0.098, rz: 0.1, oz: 0.0 }, // Solid thigh
-          { y: 0.04, rx: 0.104, rz: 0.106 }, // Hip overlap
+          { y: -0.78, rx: 0.068, rz: 0.072 }, // Ankle
+          { y: -0.54, rx: 0.086, rz: 0.090, oz: -0.01, backScale: 1.18 }, // Angular masculine calf
+          { y: -0.37, rx: 0.078, rz: 0.084, oz: 0.012, frontScale: 1.16 }, // Knee
+          { y: -0.16, rx: 0.098, rz: 0.102 },
+          { y: 0.04, rx: 0.104, rz: 0.108 },
         ],
         8,
       ),
@@ -170,20 +210,22 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
     const leg = new THREE.Mesh(legGeo, pantsMat);
     leg.castShadow = !ghostMode;
     leg.receiveShadow = true;
+    outlineMesh(leg, 0.011);
     hip.add(leg);
 
     const bootGeo = track(
       buildLoftedGeometry(
         [
-          { y: -0.94, rx: 0.074, rz: 0.132, oz: 0.046 },
-          { y: -0.86, rx: 0.068, rz: 0.122, oz: 0.04 },
-          { y: -0.76, rx: 0.066, rz: 0.074, oz: 0.0 },
+          { y: -0.90, rx: 0.076, rz: 0.138, oz: 0.048 },
+          { y: -0.82, rx: 0.070, rz: 0.128, oz: 0.042 },
+          { y: -0.72, rx: 0.068, rz: 0.078, oz: 0.0 },
         ],
         8,
       ),
     );
     const boot = new THREE.Mesh(bootGeo, bootMat);
     boot.castShadow = !ghostMode;
+    outlineMesh(boot, 0.01);
     hip.add(boot);
 
     return hip;
@@ -192,42 +234,44 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
   const rightLeg = makeLeg(0.118);
   bodyPivot.add(leftLeg, rightLeg);
 
-  // Narrower masculine pelvis
+  // Narrower structured masculine pelvis
   const pelvisGeo = track(
     buildLoftedGeometry(
       [
-        { y: 0.86, rx: 0.16, rz: 0.11 },
-        { y: 0.96, rx: 0.168, rz: 0.115 },
-        { y: 1.04, rx: 0.158, rz: 0.108 },
+        { y: 0.82, rx: 0.156, rz: 0.108 },
+        { y: 0.94, rx: 0.162, rz: 0.112 },
+        { y: 1.02, rx: 0.152, rz: 0.105 },
       ],
       8,
     ),
   );
-  bodyPivot.add(new THREE.Mesh(pelvisGeo, pantsMat));
+  const pelvis = new THREE.Mesh(pelvisGeo, pantsMat);
+  outlineMesh(pelvis, 0.011);
+  bodyPivot.add(pelvis);
 
-  // Broad squared RE4/SH2 masculine torso
+  // Broad squared masculine torso
   const torsoPivot = new THREE.Group();
-  torsoPivot.position.set(0, 1.02, 0);
+  torsoPivot.position.set(0, 1.0, 0);
   bodyPivot.add(torsoPivot);
 
   const torsoGeo = track(
     buildLoftedGeometry(
       [
-        { y: -0.02, rx: 0.162, rz: 0.108 },
-        { y: 0.16, rx: 0.188, rz: 0.122, frontScale: 1.08 },
-        { y: 0.34, rx: 0.228, rz: 0.132, frontScale: 1.1 }, // Broad chest
-        { y: 0.42, rx: 0.236, rz: 0.122 }, // Squared shoulders
-        { y: 0.49, rx: 0.112, rz: 0.088 }, // Sloped trapezius meeting neck
+        { y: -0.02, rx: 0.158, rz: 0.108 },
+        { y: 0.15, rx: 0.188, rz: 0.124, frontScale: 1.08 },
+        { y: 0.32, rx: 0.232, rz: 0.134, frontScale: 1.12 }, // Broad squared chest
+        { y: 0.40, rx: 0.242, rz: 0.124 }, // Squared shoulders
+        { y: 0.46, rx: 0.108, rz: 0.088 },
       ],
-      10,
+      8,
     ),
   );
   const torso = new THREE.Mesh(torsoGeo, tunicMat);
   torso.castShadow = !ghostMode;
   torso.receiveShadow = true;
+  outlineMesh(torso, 0.012);
   torsoPivot.add(torso);
 
-  // Optional medieval tunic tabard / agent vest silhouette
   if (variant === 'prisoner' || variant === 'gaul-spearman') {
     const skirtGeo = track(
       buildLoftedGeometry(
@@ -239,51 +283,55 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
         8,
       ),
     );
-    torsoPivot.add(new THREE.Mesh(skirtGeo, tunicMat));
+    const skirt = new THREE.Mesh(skirtGeo, tunicMat);
+    outlineMesh(skirt, 0.011);
+    torsoPivot.add(skirt);
   }
 
-  // Arms with rounded deltoid shoulder cap seated cleanly inside trapezius
+  // Arms with rounded shoulder cap + flat gripping hand
   const makeArm = (side: -1 | 1): { shoulder: THREE.Group; elbow: THREE.Group } => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.218, 0.385, 0);
+    shoulder.position.set(side * 0.228, 0.37, 0);
     torsoPivot.add(shoulder);
 
     const upperGeo = track(
       buildLoftedGeometry(
         [
-          { y: -0.25, rx: 0.044, rz: 0.046 },
-          { y: -0.12, rx: 0.054, rz: 0.056 },
-          { y: -0.015, rx: 0.062, rz: 0.064 },
-          { y: 0.032, rx: 0.044, rz: 0.046, ox: -side * 0.012 },
-          { y: 0.056, rx: 0.022, rz: 0.024, ox: -side * 0.02 },
+          { y: -0.24, rx: 0.044, rz: 0.046 },
+          { y: -0.11, rx: 0.056, rz: 0.058 },
+          { y: -0.01, rx: 0.064, rz: 0.066 },
+          { y: 0.04, rx: 0.036, rz: 0.038, ox: -side * 0.014 },
         ],
         8,
       ),
     );
     const upper = new THREE.Mesh(upperGeo, variant === 'prisoner' ? skinMat : tunicMat);
     upper.castShadow = !ghostMode;
+    outlineMesh(upper, 0.01);
     shoulder.add(upper);
 
     const elbow = new THREE.Group();
-    elbow.position.set(0, -0.24, 0);
+    elbow.position.set(0, -0.23, 0);
     shoulder.add(elbow);
 
     const foreGeo = track(
       buildLoftedGeometry(
         [
-          { y: -0.23, rx: 0.038, rz: 0.04 },
-          { y: -0.11, rx: 0.048, rz: 0.05 },
-          { y: 0.02, rx: 0.05, rz: 0.052 },
+          { y: -0.22, rx: 0.038, rz: 0.04 },
+          { y: -0.10, rx: 0.048, rz: 0.05 },
+          { y: 0.02, rx: 0.050, rz: 0.052 },
         ],
         8,
       ),
     );
     const fore = new THREE.Mesh(foreGeo, variant === 'prisoner' ? skinMat : tunicMat);
     fore.castShadow = !ghostMode;
+    outlineMesh(fore, 0.01);
     elbow.add(fore);
 
     const hand = new THREE.Mesh(track(new THREE.BoxGeometry(0.062, 0.088, 0.042)), skinMat);
-    hand.position.y = -0.265;
+    hand.position.y = -0.255;
+    outlineMesh(hand, 0.008);
     elbow.add(hand);
 
     return { shoulder, elbow };
@@ -291,54 +339,34 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
   const leftArm = makeArm(-1);
   const rightArm = makeArm(1);
 
-  // Weapon mount attached to right hand
+  // Clean right-hand weapon mount for real Sculta .glb weapons!
   const weaponMount = new THREE.Group();
-  weaponMount.position.set(0, -0.26, 0.04);
+  weaponMount.position.set(0, -0.255, 0.045);
   rightArm.elbow.add(weaponMount);
 
-  // Built-in era-appropriate weapon silhouette per variant
-  if (variant === 'gaul-spearman') {
-    const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(0.018, 0.02, 1.55, 5)), woodMat);
-    shaft.rotation.x = Math.PI * 0.45;
-    shaft.position.set(0, 0.25, 0.3);
-    const tip = new THREE.Mesh(track(new THREE.ConeGeometry(0.042, 0.22, 4)), metalMat);
-    tip.rotation.x = Math.PI * 0.45;
-    tip.position.set(0, 0.38, 1.05);
-    weaponMount.add(shaft, tip);
-  } else if (variant === 'medieval-knight') {
-    const blade = new THREE.Mesh(track(new THREE.BoxGeometry(0.035, 0.08, 0.92)), metalMat);
-    blade.position.set(0, 0.08, 0.45);
-    const guard = new THREE.Mesh(track(new THREE.BoxGeometry(0.22, 0.03, 0.035)), woodMat);
-    guard.position.set(0, 0.08, 0.02);
-    weaponMount.add(blade, guard);
-  } else if (variant === 'modern-agent' || variant === 'commander') {
-    const stock = new THREE.Mesh(track(new THREE.BoxGeometry(0.055, 0.12, 0.72)), bootMat);
-    stock.position.set(0, 0.02, 0.26);
-    const barrel = new THREE.Mesh(track(new THREE.CylinderGeometry(0.016, 0.016, 0.45, 5)), metalMat);
-    barrel.rotation.x = Math.PI * 0.5;
-    barrel.position.set(0, 0.05, 0.65);
-    weaponMount.add(stock, barrel);
-  }
-
-  // Solid neck & squared masculine head
+  // Solid neck & sculpted masculine head (~5.8 heads stylized)
   const neckGeo = track(
     buildLoftedGeometry(
       [
-        { y: 0.47, rx: 0.062, rz: 0.06 },
-        { y: 0.55, rx: 0.055, rz: 0.054 },
+        { y: 0.45, rx: 0.062, rz: 0.06 },
+        { y: 0.53, rx: 0.054, rz: 0.054 },
       ],
-      8,
+      6,
     ),
   );
-  torsoPivot.add(new THREE.Mesh(neckGeo, skinMat));
+  const neck = new THREE.Mesh(neckGeo, skinMat);
+  outlineMesh(neck, 0.009);
+  torsoPivot.add(neck);
 
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.64, 0.01);
+  headPivot.position.set(0, 0.625, 0.01);
   torsoPivot.add(headPivot);
 
   const headGeo = track(remapHeadFaceUvs(buildSculptedHeadGeometry('male')));
+  headGeo.scale(1.12, 1.06, 1.12);
   const headMesh = new THREE.Mesh(headGeo, faceMat);
   headMesh.castShadow = !ghostMode;
+  outlineMesh(headMesh, 0.012);
   headPivot.add(headMesh);
 
   // Variant headwear / hair
@@ -347,95 +375,134 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
       track(
         buildLoftedGeometry(
           [
-            { y: -0.02, rx: 0.118, rz: 0.125 },
-            { y: 0.1, rx: 0.118, rz: 0.126 },
-            { y: 0.17, rx: 0.05, rz: 0.06 },
+            { y: -0.02, rx: 0.132, rz: 0.138 },
+            { y: 0.105, rx: 0.134, rz: 0.140 },
+            { y: 0.175, rx: 0.058, rz: 0.068 },
           ],
           8,
         ),
       ),
       metalMat,
     );
+    outlineMesh(helm, 0.011);
     headPivot.add(helm);
   } else if (variant === 'modern-agent') {
     const hood = new THREE.Mesh(
       track(
         buildLoftedGeometry(
           [
-            { y: -0.05, rx: 0.132, rz: 0.14, oz: -0.025, frontScale: 0.72 },
-            { y: 0.12, rx: 0.128, rz: 0.138, oz: -0.015, frontScale: 0.96 },
-            { y: 0.17, rx: 0.07, rz: 0.085, oz: -0.02 },
+            { y: -0.05, rx: 0.146, rz: 0.152, oz: -0.025, frontScale: 0.72 },
+            { y: 0.12, rx: 0.142, rz: 0.150, oz: -0.015, frontScale: 0.96 },
+            { y: 0.175, rx: 0.078, rz: 0.092, oz: -0.02 },
           ],
           8,
         ),
       ),
       tunicMat,
     );
+    outlineMesh(hood, 0.011);
     headPivot.add(hood);
   } else {
     const hairCap = new THREE.Mesh(
       track(
         buildLoftedGeometry(
           [
-            { y: 0.02, rx: 0.114, rz: 0.122, oz: -0.018, frontScale: 0.68, backScale: 1.15 },
-            { y: 0.12, rx: 0.114, rz: 0.124, oz: -0.01, frontScale: 0.95, backScale: 1.12 },
-            { y: 0.168, rx: 0.062, rz: 0.078, oz: -0.01 },
+            { y: 0.02, rx: 0.128, rz: 0.136, oz: -0.018, frontScale: 0.68, backScale: 1.15 },
+            { y: 0.12, rx: 0.128, rz: 0.138, oz: -0.01, frontScale: 0.95, backScale: 1.12 },
+            { y: 0.172, rx: 0.072, rz: 0.088, oz: -0.01 },
           ],
           8,
         ),
       ),
       hairMat,
     );
+    outlineMesh(hairCap, 0.011);
     headPivot.add(hairCap);
   }
 
+  const attachWeapon = (weaponObj: THREE.Object3D): void => {
+    weaponMount.clear();
+    weaponMount.add(weaponObj);
+  };
+
   const setOpacity = (opacity: number): void => {
     const o = Math.max(0, Math.min(1, opacity));
-    for (const m of mats) {
+    for (const m of celMats) {
       m.transparent = o < 0.99 || ghostMode;
-      m.opacity = o;
+      if (m.uniforms.uOpacity) m.uniforms.uOpacity.value = o;
       m.depthWrite = o > 0.92 && !ghostMode;
     }
   };
 
   const setAction = (action: NpcAction, timeSec: number, progress = 0): void => {
+    const t = stepTimeFps(timeSec, 15);
+    const blinkCycle = timeSec % 4.1;
+    drawFace(blinkCycle > 3.92 && blinkCycle < 4.04);
+
     bodyPivot.position.y = 0;
+    bodyPivot.rotation.set(0, 0, 0);
     torsoPivot.rotation.set(0, 0, 0);
     leftLeg.rotation.set(0, 0, 0);
     rightLeg.rotation.set(0, 0, 0);
-    leftArm.shoulder.rotation.set(0.08, 0, 0.14);
-    leftArm.elbow.rotation.set(-0.2, 0, 0);
-    rightArm.shoulder.rotation.set(0.08, 0, -0.14);
-    rightArm.elbow.rotation.set(-0.2, 0, 0);
+    leftArm.shoulder.rotation.set(0.08, 0, 0.16);
+    leftArm.elbow.rotation.set(-0.22, 0, 0);
+    rightArm.shoulder.rotation.set(0.08, 0, -0.16);
+    rightArm.elbow.rotation.set(-0.22, 0, 0);
+    headPivot.rotation.set(0, Math.sin(t * 0.75) * 0.12, 0);
 
     if (action === 'idle') {
-      bodyPivot.position.y = Math.sin(timeSec * 1.9) * 0.008;
-      headPivot.rotation.y = Math.sin(timeSec * 0.7) * 0.1;
-    } else if (action === 'walk' || action === 'ghostEcho') {
-      const cyc = Math.sin(timeSec * 5.2);
-      leftLeg.rotation.x = cyc * 0.42;
-      rightLeg.rotation.x = -cyc * 0.42;
-      leftArm.shoulder.rotation.x = -cyc * 0.35;
-      rightArm.shoulder.rotation.x = cyc * 0.35;
-      bodyPivot.position.y = Math.abs(Math.cos(timeSec * 5.2)) * 0.035;
-    } else if (action === 'sit') {
-      bodyPivot.position.y = -0.34;
-      leftLeg.rotation.x = -1.25;
-      rightLeg.rotation.x = -1.25;
-      torsoPivot.rotation.x = 0.28;
-      leftArm.shoulder.rotation.set(-0.55, 0, 0.22);
-      rightArm.shoulder.rotation.set(-0.55, 0, -0.22);
+      bodyPivot.position.y = Math.sin(t * 1.9) * 0.01;
+      torsoPivot.rotation.x = Math.sin(t * 1.1) * 0.03;
+    } else if (action === 'walk' || action === 'ghostEcho' || action === 'paceFire') {
+      const wc = computeWalkCycle(t, action === 'paceFire' ? 3.8 : 5.2, 0.42);
+      leftLeg.rotation.x = wc.leftLegX;
+      rightLeg.rotation.x = wc.rightLegX;
+      leftArm.shoulder.rotation.x = wc.leftArmX;
+      rightArm.shoulder.rotation.x = wc.rightArmX;
+      bodyPivot.position.y = wc.hipBobY;
+      torsoPivot.rotation.y = wc.torsoTwistY;
+    } else if (action === 'sit' || action === 'sitByFire') {
+      bodyPivot.position.y = -0.52;
+      leftLeg.rotation.x = -1.35;
+      rightLeg.rotation.x = -1.35;
+      torsoPivot.rotation.x = 0.26 + Math.sin(t * 1.6) * 0.04;
+      leftArm.shoulder.rotation.set(-0.58, 0.08, -0.24);
+      rightArm.shoulder.rotation.set(-0.62, -0.08, 0.24);
+      headPivot.rotation.x = 0.10 + Math.sin(t * 0.9) * 0.05;
     } else if (action === 'aim') {
-      torsoPivot.rotation.y = -0.2;
-      rightArm.shoulder.rotation.set(-1.35, 0, -0.12);
-      rightArm.elbow.rotation.set(-0.2, 0, 0);
-      leftArm.shoulder.rotation.set(-1.25, 0, 0.42);
-      leftArm.elbow.rotation.set(-0.45, 0, 0);
+      torsoPivot.rotation.set(0.06, -0.18, 0);
+      rightArm.shoulder.rotation.set(-1.38, 0, 0.12);
+      rightArm.elbow.rotation.set(-0.14, 0, 0);
+      leftArm.shoulder.rotation.set(-1.26, 0, -0.36);
+      leftArm.elbow.rotation.set(-0.38, 0, 0);
+    } else if (action === 'lungeStrike') {
+      const l = Math.sin(Math.min(1, progress) * Math.PI);
+      torsoPivot.rotation.set(0.32 * l, -0.25 + l * 0.52, 0);
+      leftLeg.rotation.x = -0.38 * l;
+      rightLeg.rotation.x = 0.34 * l;
+      rightArm.shoulder.rotation.set(-1.75 + l * 1.15, 0.18, -0.12);
+      leftArm.shoulder.rotation.set(-0.75 + l * 0.4, 0, 0.28);
+    } else if (action === 'recoilBack') {
+      const r = Math.sin(Math.min(1, progress) * Math.PI);
+      torsoPivot.rotation.x = -0.36 * r;
+      bodyPivot.position.y = -0.06 * r;
+      leftArm.shoulder.rotation.set(-0.85 * r, 0, 0.42);
+      rightArm.shoulder.rotation.set(-0.75 * r, 0, -0.38);
     } else if (action === 'smash') {
       const strike = Math.sin(progress * Math.PI * 2);
-      torsoPivot.rotation.x = 0.28 + strike * 0.24;
-      rightArm.shoulder.rotation.set(-1.8 + Math.max(0, strike) * 1.4, 0, -0.12);
-      leftArm.shoulder.rotation.set(-1.6 + Math.max(0, strike) * 1.3, 0, 0.14);
+      torsoPivot.rotation.x = 0.28 + strike * 0.26;
+      rightArm.shoulder.rotation.set(-1.85 + Math.max(0, strike) * 1.45, 0, -0.12);
+      leftArm.shoulder.rotation.set(-1.65 + Math.max(0, strike) * 1.35, 0, 0.14);
+    } else if (action === 'handOverWater') {
+      torsoPivot.rotation.x = 0.22;
+      headPivot.rotation.x = 0.32;
+      leftArm.shoulder.rotation.set(-0.92 + Math.sin(t * 2.8) * 0.12, 0.22, 0.18);
+      rightArm.shoulder.rotation.set(-0.92 + Math.cos(t * 2.4) * 0.12, -0.22, -0.18);
+    } else if (action === 'flipSwitch') {
+      torsoPivot.rotation.x = 0.14;
+      rightArm.shoulder.rotation.set(-0.95 - Math.sin(progress * Math.PI) * 0.22, 0, -0.12);
+      rightArm.elbow.rotation.x = -0.62;
+      leftArm.shoulder.rotation.set(-0.82, 0, 0.18);
     } else if (action === 'sinkIntoSoil') {
       const p = Math.max(0, Math.min(1, progress));
       bodyPivot.position.y = -p * 1.45;
@@ -446,11 +513,17 @@ export function createPs1Npc(variant: NpcVariant, ghostMode = false): Ps1NpcRig 
     }
   };
 
+  const setEnvironment = (env: Parameters<typeof updateCelEnvironment>[1]): void => {
+    updateCelEnvironment(celMats, env);
+  };
+
   return {
     group,
     weaponMount,
+    attachWeapon,
     setAction,
     setOpacity,
+    setEnvironment,
     dispose: () => {
       for (const d of disposables) d.dispose();
     },

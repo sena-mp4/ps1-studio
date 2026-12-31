@@ -1,63 +1,38 @@
 # PS1 Studio
 
-Code-driven **PlayStation 1 / Y2K gothic vertical 3D explainer video studio** (`9:16`, `1080x1920` MP4 for TikTok, Reels, and Shorts).
+Code-driven vertical 9:16 PS1/Y2K gothic 3D explainer video studio built with Three.js, TypeScript, Vite, Playwright, FFmpeg, and Rust `sculta`.
 
-Instead of screen recording, scenes expose a deterministic `window.seek(tSec)` hook. Headless Playwright captures crisp `270x480` frames and FFmpeg upscales 4x using nearest-neighbor (`flags=neighbor`) into razor-sharp `1080x1920` video mixed with narration, subtle ambient bed, and warm retro SFX.
+## Features (v2.5)
+- **Internal crisp PS1 pipeline:** renders at `270x480` (`antialias: false`, `NearestFilter`, `BasicShadowMap`, Bayer 4x4 dithering, clip-space vertex snapping, Light CRT post-pass) and upscales 4x nearest-neighbor to `1080x1920 @ 30fps` MP4.
+- **Sculta `.glb` asset forge:** 13 validated watertight (`WT=ok NM=0 B=0`, `<120 KB`) parametric props and weapons (`modern-rifle`, `wooden-rifle-left/right`, `medieval-sword`, `gaul-spear`, `campfire-logs`, `menhir-stone`, `soil-cask`, `stone-spider-robot`, `drone-robot`, `lotus-flower`, `stylized-bee`, `bone-dice`).
+- **Poisson-disk clutter & 10 shader upgrades:** pure Bridson sampler (`src/core/poissonDisk.ts`), alpha-masked dry grass/fences/wings, displaced fBM/turbulence splat terrain, cavity AO, Fresnel edge wear, volumetric light shafts, animated campfire flames/sparks/smoke, flow-map reflective water, rain puddle ripples, bounce fill, and wrap SSS.
+- **1:1 Gothic Y2K/PS1 cast & acting:** reverse-engineered female presenter (`presenterV2.ts`, ~5.3 heads, wing-spike notched bangs, cool-grey cel shading, bold BackSide ink outlines, 6 expressions, 4 lip-sync mouths) + sculpted masculine NPC variants (`ps1Npc.ts`, weapon mounts) with anticipation/overshoot and stepped `15fps` character motion.
+- **Dynamic camera director (`src/engine/cameraDirector.ts`):** multi-subshot choreography per beat with `dolly-in`, `orbit-arc`, `whip-pan`, `prop-pov`, `insert-cut`, `shot-reverse-shot`, `low-dutch`, gold-phrase `snap-zoom`, and deterministic impact shakes.
+- **SHA-256 cached ElevenLabs TTS:** `/with-timestamps` word sync, gender/name resolver, exact `anullsrc` pause stitch, plus procedural dark ambient & foley synth.
 
-## Pillars
-- **Authentic Raw PS1/Y2K Look** — faceted low-poly silhouettes (`flatShading: true`), hard `BasicShadowMap` shadows, gritty `64x64`/`128x128` pixel-art canvas textures (`NearestFilter`, zero mipmaps), optional ink outlines for legacy demos
-- **Light CRT Post-Processing** — subtle rounded corners, matte-black TV bezel, delicate horizontal scanlines, edge vignette, Bayer 4x4 ordered dithering, and per-stage color grading (`re4-sepia`, `starry-diorama`, `re4-storm`)
-- **Lofted Anatomical PS1/PS2 Characters** — edge-loop `BufferGeometry` rigs (`presenterV2.ts` female, `ps1Npc.ts` male cast with 6 historical/tactical variants, legacy `archivistActor.ts`)
-- **Watertight Sculta Assets** — `.sculta` -> `.glb` hero props (`wooden-rifle-left/right.glb`, `stone-spider-robot.glb`, `menhir-stone.glb`, `bone-dice.glb`, plus demo assets)
-- **3-Stage Storyboard, FX & Overlays** — rapid camera cuts, pixel bursts, barrier grid, ghost echoes, rain sheets, lightning, floating water mirror + orbiting bees, Title Card, CCTV HUD, Golden Era Odometer, Climax Flood, and gold-emphasis UTF-8 PT-BR captions
-- **3-Layer Audio Engine** — ElevenLabs `/with-timestamps` TTS with `voiceGender` / `preferredVoiceNames` / `voiceName` auto-resolve, SHA-256 beat caching, sample-accurate FFmpeg `anullsrc` pause stitching, multi-act dark ambient + minor piano bed, and procedural foley SFX
-- Auto-discovered episodes via `import.meta.glob` (`ep01-o-homem-do-circulo`, `ep01-demo`, `ep02-demo`)
-
-## Setup
-
+## Quick Start
 ```bash
 npm install
-npx playwright install chromium
-```
-
-Ensure `ffmpeg` and `ffprobe` are installed and available on `PATH`.
-
-### ElevenLabs TTS (optional for `--draft` mode)
-Set `ELEVENLABS_API_KEY` in your Windows environment or `.env` (see `.env.example`).
-You can specify either `ELEVENLABS_VOICE_ID` or `"voiceName": "Sena"` inside `episodes/<id>/script.json` to auto-resolve your voice via `/v1/voices`.
-
-List available voices:
-
-```bash
-npm run tts:voices
-```
-
-Audio and character-level word alignments are cached by SHA-256 hash inside `episodes/<id>/.cache/` so repeated renders never spend credits twice.
-
-## Usage
-
-Interactive browser preview (with play/pause and timeline scrubber):
-
-```bash
+npm run verify
 npm run dev
+# Preview: http://localhost:5173/?episode=ep01-o-homem-do-circulo
 ```
 
-Free local draft render (quiet lo-fi pad + muted cadence tap, zero API credits):
-
+## Render Video
 ```bash
+# Draft preview (zero TTS API cost)
 npm run render -- ep01-o-homem-do-circulo --draft
-```
 
-Production render with cached ElevenLabs narration:
-
-```bash
+# Final MP4 (reuses SHA-256 cached ElevenLabs audio at apiCalls=0)
 npm run render -- ep01-o-homem-do-circulo
 ```
-
-Verification gate:
-
-```bash
-npm run verify
-```
-
 Output is written to `output/<episodeId>.mp4`.
+
+## Structure
+- `assets/sculta/` & `public/models/` — `.sculta` scripts and watertight `.glb` models
+- `src/core/` — pure `poissonDisk.ts` sampler
+- `src/engine/` — `timeline.ts`, `cameraDirector.ts`, `ps1Materials.ts`, `terrainShader.ts`, `clutter.ts`, `pixelFx.ts`, `ps1Renderer.ts`, `storyboard.ts`, `overlays.ts`, `captions.ts`
+- `src/actors/` — `acting.ts`, `presenterV2.ts`, `ps1Npc.ts`, `actorRig.ts`
+- `src/props/` — cutaway prop & safe-area clamped 3D-to-2D callouts
+- `src/audio/` — ElevenLabs TTS client & procedural SFX synth
+- `episodes/<id>/` — auto-discovered `script.json` + `scene.ts`

@@ -1,71 +1,75 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { PresenterExpression } from '../../src/actors/acting.ts';
 import { createPresenterV2 } from '../../src/actors/presenterV2.ts';
 import { createPs1Npc, type Ps1NpcRig } from '../../src/actors/ps1Npc.ts';
+import {
+  applyDirectedCamera,
+  evaluateCameraShot,
+  type CameraSubShot,
+} from '../../src/engine/cameraDirector.ts';
 import {
   createOakBarkTexture,
   createRustedMetalTexture,
   createSandstoneMossTexture,
-  createWetMudTexture,
   createWoodPlankTexture,
 } from '../../src/engine/canvasTextures.ts';
 import {
+  buildEnvironmentClutter,
+  createForkedDeadTree,
+} from '../../src/engine/clutter.ts';
+import {
   createBarrierGridCylinder,
+  createCampfireFx,
   createCrowFlock,
   createDriftingMotes,
   createFloatingWaterMirror,
   createMonumentalYearSprite,
   createPixelBurst,
   createPixelRainSheet,
+  createPuddleRipples,
+  createVolumetricShaft,
 } from '../../src/engine/pixelFx.ts';
-import { createPs1Material } from '../../src/engine/ps1Materials.ts';
+import {
+  attachInkOutline,
+  createPs1CelMaterial,
+  createPs1Material,
+  updateCelEnvironment,
+} from '../../src/engine/ps1Materials.ts';
 import type { ColorGradePreset } from '../../src/engine/ps1Renderer.ts';
 import {
   activateStage,
-  applyCameraShot,
-  interpolateCameraShot,
-  type CameraShot,
   type StageDescriptor,
 } from '../../src/engine/storyboard.ts';
+import {
+  createDisplacedSplatTerrain,
+  sampleTerrainHeight,
+  type TerrainConfig,
+} from '../../src/engine/terrainShader.ts';
 import type { TimelineFrameState } from '../../src/engine/timeline.ts';
 import type { EpisodeSceneController } from '../../src/main.ts';
-import { clampCalloutPosition, computeCutawayTransform, type ProjectedCallout } from '../../src/props/cutawayProp.ts';
+import {
+  clampCalloutPosition,
+  computeCutawayTransform,
+  type ProjectedCallout,
+} from '../../src/props/cutawayProp.ts';
 
-// Exact canonical loop shot used for BOTH t=0.0 and final loop-outro frames
-const INTRO_LOOP_SHOT: CameraShot = { pos: [0.0, 1.56, 3.05], look: [0.0, 1.16, 0.0], fov: 44 };
+// Canonical seamless-loop framing used identically at t=0.0 and final outro frames
+const INTRO_LOOP_SHOT: CameraSubShot = {
+  id: 'loop-hero',
+  mode: 'static-lock',
+  from: 0,
+  to: 1,
+  start: { pos: [0.0, 1.38, 3.16], look: [0.0, 0.94, 0.0], fov: 46 },
+  sway: 0,
+  snapZoomOnGold: false,
+};
 
-function createDeadTree(
-  barkMat: THREE.Material,
-  seed: number,
-  height = 4.2,
-): THREE.Group {
-  const g = new THREE.Group();
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.08, 0.22, height, 5),
-    barkMat,
-  );
-  trunk.position.y = height * 0.5;
-  trunk.rotation.z = Math.sin(seed) * 0.08;
-  trunk.castShadow = true;
-  g.add(trunk);
-
-  for (let i = 0; i < 4; i++) {
-    const h = height * (0.45 + i * 0.13);
-    const len = 1.2 + (i % 2) * 0.65;
-    const br = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.065, len, 4), barkMat);
-    const yaw = seed * 1.7 + i * 1.65;
-    br.position.set(Math.cos(yaw) * 0.35, h, Math.sin(yaw) * 0.35);
-    br.rotation.set(Math.sin(yaw) * 0.85, 0, Math.cos(yaw) * 0.85);
-    g.add(br);
-  }
-  return g;
-}
-
-function createStarfield(count = 140): THREE.Points {
+function createStarfield(count = 180): THREE.Points {
   const positions = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     const a = (i * 2.39996) % (Math.PI * 2);
-    const r = 8 + (i % 7) * 1.4;
+    const r = 7.5 + (i % 8) * 1.45;
     positions[i * 3] = Math.cos(a) * r;
     positions[i * 3 + 1] = -2 + ((i * 1.73) % 10);
     positions[i * 3 + 2] = -6 - ((i * 0.91) % 12);
@@ -76,11 +80,14 @@ function createStarfield(count = 140): THREE.Points {
   return new THREE.Points(geo, mat);
 }
 
-/** Builds 12 articulated deer-like stone legs arranged radially around the spider construct. */
-function buildTwelveStoneLegs(mat: THREE.Material): Array<{ hip: THREE.Group; knee: THREE.Group; phase: number; side: number }> {
+/** Builds 12 articulated deer-like stone legs arranged symmetrically around the spider construct. */
+function buildTwelveStoneLegs(
+  mat: THREE.Material,
+  track: <T extends { dispose: () => void }>(item: T) => T,
+): Array<{ hip: THREE.Group; knee: THREE.Group; phase: number; side: number }> {
   const legs: Array<{ hip: THREE.Group; knee: THREE.Group; phase: number; side: number }> = [];
-  const upperGeo = new THREE.BoxGeometry(0.11, 0.88, 0.11);
-  const lowerGeo = new THREE.BoxGeometry(0.075, 1.02, 0.075);
+  const upperGeo = track(new THREE.BoxGeometry(0.11, 0.88, 0.11));
+  const lowerGeo = track(new THREE.BoxGeometry(0.075, 1.02, 0.075));
 
   for (let i = 0; i < 6; i++) {
     for (const side of [-1, 1]) {
@@ -92,6 +99,8 @@ function buildTwelveStoneLegs(mat: THREE.Material): Array<{ hip: THREE.Group; kn
       upper.position.set(side * 0.24, 0.22, 0);
       upper.rotation.z = side * -0.95;
       upper.castShadow = true;
+      const uo = attachInkOutline(upper, 0.011, [135, 240], 0x0a090d);
+      track(uo.material);
       hip.add(upper);
 
       const knee = new THREE.Group();
@@ -102,6 +111,8 @@ function buildTwelveStoneLegs(mat: THREE.Material): Array<{ hip: THREE.Group; kn
       lower.position.set(side * 0.18, -0.5, 0);
       lower.rotation.z = side * 0.34;
       lower.castShadow = true;
+      const lo = attachInkOutline(lower, 0.01, [135, 240], 0x0a090d);
+      track(lo.material);
       knee.add(lower);
 
       legs.push({ hip, knee, phase: i * 0.85 + (side < 0 ? Math.PI : 0), side });
@@ -110,38 +121,373 @@ function buildTwelveStoneLegs(mat: THREE.Material): Array<{ hip: THREE.Group; kn
   return legs;
 }
 
+/** Builds jagged carved black obsidian crystal shard clusters (NO blue zigzag blocks!). */
+function buildObsidianThorns(
+  mat: THREE.Material,
+  track: <T extends { dispose: () => void }>(item: T) => T,
+): THREE.Group {
+  const g = new THREE.Group();
+  const shardGeo = track(new THREE.ConeGeometry(0.036, 0.24, 4));
+  const specs: Array<{ pos: [number, number, number]; rot: [number, number, number]; s: number }> = [
+    { pos: [0.0, 0.36, 0.06], rot: [0.22, 0.4, 0.18], s: 1.15 },
+    { pos: [-0.03, 0.20, 0.09], rot: [0.45, -0.6, -0.24], s: 0.96 },
+    { pos: [0.03, 0.06, 0.08], rot: [-0.15, 0.9, 0.36], s: 1.08 },
+    { pos: [-0.02, -0.09, 0.07], rot: [0.32, 0.1, -0.4], s: 0.9 },
+    { pos: [0.02, -0.24, 0.05], rot: [-0.28, -0.8, 0.2], s: 0.82 },
+    { pos: [0.0, 0.13, 0.02], rot: [1.15, 0.2, 0.0], s: 0.95 },
+  ];
+  for (const sp of specs) {
+    const m = new THREE.Mesh(shardGeo, mat);
+    m.position.set(...sp.pos);
+    m.rotation.set(...sp.rot);
+    m.scale.set(sp.s, sp.s, sp.s * 0.72);
+    const o = attachInkOutline(m, 0.008, [135, 240], 0x050508);
+    track(o.material);
+    g.add(m);
+  }
+  return g;
+}
+
+/** Crisp remote-control transmitter box held during Beat 7 switch insert cut. */
+function buildRemoteControl(
+  track: <T extends { dispose: () => void }>(item: T) => T,
+): { group: THREE.Group; ledMat: THREE.MeshBasicMaterial; switchMesh: THREE.Mesh } {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.18, 0.24, 0.075)),
+    track(createPs1Material({ color: 0x3b4045 })),
+  );
+  const o = attachInkOutline(body, 0.008, [135, 240], 0x09080c);
+  track(o.material);
+  group.add(body);
+
+  const ant = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.008, 0.011, 0.22, 5)),
+    track(createPs1Material({ color: 0x1b1d1f })),
+  );
+  ant.position.set(0.06, 0.22, 0);
+  group.add(ant);
+
+  const ledMat = track(new THREE.MeshBasicMaterial({ color: 0xff2b20 }));
+  const led = new THREE.Mesh(track(new THREE.BoxGeometry(0.042, 0.042, 0.02)), ledMat);
+  led.position.set(-0.045, 0.075, 0.042);
+  group.add(led);
+
+  const switchMesh = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.055, 0.032, 0.055)),
+    track(new THREE.MeshBasicMaterial({ color: 0xd93829 })),
+  );
+  switchMesh.position.set(0.035, -0.02, 0.048);
+  group.add(switchMesh);
+
+  return { group, ledMat, switchMesh };
+}
+
+// =========================================================================
+// 24 DYNAMIC SUB-SHOTS CHOREOGRAPHED ACROSS 10 BEATS (Episode 01 v2)
+// =========================================================================
+const BEAT_SUBSHOTS: Record<string, CameraSubShot[]> = {
+  b01_hook: [
+    {
+      id: 'b01_intro',
+      mode: 'dolly-in',
+      from: 0,
+      to: 0.72,
+      start: INTRO_LOOP_SHOT.start,
+      end: { pos: [0.08, 1.44, 2.38], look: [-0.04, 1.06, 0.0], fov: 43 },
+      sway: 0.014,
+    },
+    {
+      id: 'b01_eye_insert',
+      mode: 'insert-cut',
+      from: 0.72,
+      to: 1.0,
+      start: { pos: [-0.12, 1.48, 1.24], look: [0.0, 1.42, 0.25], fov: 35 },
+      end: { pos: [-0.06, 1.48, 1.12], look: [0.0, 1.43, 0.25], fov: 34 },
+      sway: 0.008,
+    },
+  ],
+  b02_ring: [
+    {
+      id: 'b02_aerial_orbit',
+      mode: 'orbit-arc',
+      from: 0,
+      to: 0.56,
+      start: { pos: [3.8, 3.8, 4.2], look: [0, 0.8, -2.1], fov: 48 },
+      orbitCenter: [0.0, 0.85, -2.1],
+      orbitRadius: 5.4,
+      orbitHeight: 3.15,
+      orbitStartAngle: 0.72,
+      orbitEndAngle: -0.25,
+      sway: 0.018,
+    },
+    {
+      id: 'b02_campfire_pov',
+      mode: 'prop-pov',
+      from: 0.56,
+      to: 1.0,
+      start: { pos: [2.05, 0.72, -3.05], look: [0.15, 0.62, -2.05], fov: 56, rollRad: -0.035 },
+      end: { pos: [1.85, 0.78, -2.92], look: [0.12, 0.72, -2.05], fov: 52, rollRad: -0.015 },
+      sway: 0.015,
+    },
+  ],
+  b03_barrier: [
+    {
+      id: 'b03_diorama_wide',
+      mode: 'dolly-in',
+      from: 0,
+      to: 0.52,
+      start: { pos: [-0.15, 1.38, 4.55], look: [-0.08, 0.96, -0.15], fov: 50 },
+      end: { pos: [-0.04, 1.36, 4.05], look: [-0.02, 0.98, -0.22], fov: 48 },
+      sway: 0.012,
+    },
+    {
+      id: 'b03_barrier_hit',
+      mode: 'snap-zoom',
+      from: 0.52,
+      to: 0.82,
+      start: { pos: [0.85, 1.28, 1.55], look: [0.42, 1.02, -0.35], fov: 48 },
+      end: { pos: [0.68, 1.24, 1.12], look: [0.44, 1.04, -0.35], fov: 40 },
+      impacts: [{ at: 0.65, duration: 0.14, amp: 0.08 }],
+      sway: 0.016,
+    },
+    {
+      id: 'b03_presenter_react',
+      mode: 'shot-reverse-shot',
+      from: 0.82,
+      to: 1.0,
+      start: { pos: [-0.22, 1.44, 1.45], look: [-0.56, 1.38, 0.22], fov: 38 },
+      end: { pos: [-0.18, 1.44, 1.32], look: [-0.56, 1.40, 0.22], fov: 36 },
+      sway: 0.01,
+    },
+  ],
+  b04_truce: [
+    {
+      id: 'b04_low_dutch',
+      mode: 'low-dutch',
+      from: 0,
+      to: 0.58,
+      start: { pos: [-2.15, 0.78, 1.35], look: [-0.25, 1.12, -2.05], fov: 50, rollRad: 0.075 },
+      end: { pos: [-1.15, 1.02, 0.85], look: [-0.35, 1.15, -2.0], fov: 46, rollRad: 0.04 },
+      sway: 0.02,
+    },
+    {
+      id: 'b04_whisper_lean',
+      mode: 'dolly-in',
+      from: 0.58,
+      to: 1.0,
+      start: { pos: [0.05, 1.44, 1.62], look: [0.0, 1.32, 0.25], fov: 40 },
+      end: { pos: [0.02, 1.42, 1.24], look: [0.0, 1.36, 0.25], fov: 36 },
+      sway: 0.012,
+    },
+  ],
+  b05_eras: [
+    {
+      id: 'b05_gaul_duel',
+      mode: 'dolly-in',
+      from: 0,
+      to: 0.35,
+      start: { pos: [0.25, 1.36, 1.95], look: [0.0, 1.05, -1.65], fov: 48 },
+      end: { pos: [0.08, 1.32, 1.45], look: [0.0, 1.08, -1.65], fov: 46 },
+      sway: 0.016,
+    },
+    {
+      id: 'b05_knight_whip',
+      mode: 'whip-pan',
+      from: 0.35,
+      to: 0.69,
+      start: { pos: [-1.15, 1.32, 1.55], look: [0.05, 1.08, -1.65], fov: 48, rollRad: -0.04 },
+      end: { pos: [0.12, 1.34, 1.42], look: [0.02, 1.12, -1.65], fov: 46, rollRad: 0.02 },
+      impacts: [{ at: 0.52, duration: 0.1, amp: 0.05 }],
+      sway: 0.018,
+    },
+    {
+      id: 'b05_modern_standoff',
+      mode: 'low-dutch',
+      from: 0.69,
+      to: 1.0,
+      start: { pos: [0.0, 1.26, 1.85], look: [0.0, 1.10, -1.65], fov: 48, rollRad: 0.04 },
+      end: { pos: [-0.08, 1.24, 1.35], look: [0.0, 1.10, -1.65], fov: 45, rollRad: 0.025 },
+      sway: 0.016,
+    },
+  ],
+  b06_rifle: [
+    {
+      id: 'b06_split_reveal',
+      mode: 'dolly-in',
+      from: 0,
+      to: 0.62,
+      start: { pos: [0.0, 1.42, 3.35], look: [0.0, 1.32, 0.0], fov: 48 },
+      end: { pos: [0.0, 1.38, 2.85], look: [0.0, 1.32, 0.0], fov: 46 },
+      sway: 0.01,
+    },
+    {
+      id: 'b06_thorn_macro',
+      mode: 'low-dutch',
+      from: 0.62,
+      to: 1.0,
+      start: { pos: [0.28, 1.28, 1.92], look: [0.0, 1.34, 0.04], fov: 44, rollRad: -0.06 },
+      end: { pos: [-0.22, 1.42, 1.72], look: [0.0, 1.36, 0.04], fov: 42, rollRad: 0.04 },
+      sway: 0.012,
+    },
+  ],
+  b07_robot: [
+    {
+      id: 'b07_switch_insert',
+      mode: 'insert-cut',
+      from: 0,
+      to: 0.24,
+      start: { pos: [-0.62, 1.38, 1.56], look: [-1.25, 1.24, 0.05], fov: 44 },
+      end: { pos: [-0.68, 1.34, 1.32], look: [-1.25, 1.24, 0.05], fov: 40 },
+      sway: 0.01,
+    },
+    {
+      id: 'b07_cctv_approach',
+      mode: 'dolly-in',
+      from: 0.24,
+      to: 0.72,
+      start: { pos: [0.42, 1.36, 1.95], look: [0.02, 0.72, -1.42], fov: 50 },
+      end: { pos: [0.30, 1.22, 1.55], look: [0.04, 0.68, -1.42], fov: 48 },
+      sway: 0.02,
+    },
+    {
+      id: 'b07_smash_shake',
+      mode: 'snap-zoom',
+      from: 0.72,
+      to: 1.0,
+      start: { pos: [0.22, 1.06, 1.15], look: [0.08, 0.68, -1.35], fov: 48, rollRad: 0.08 },
+      end: { pos: [0.28, 0.96, 0.78], look: [0.12, 0.64, -1.25], fov: 54, rollRad: -0.14 },
+      impacts: [{ at: 0.74, duration: 0.25, amp: 0.14 }],
+      sway: 0.03,
+    },
+  ],
+  b08_storm: [
+    {
+      id: 'b08_construct_dutch',
+      mode: 'low-dutch',
+      from: 0,
+      to: 0.42,
+      start: { pos: [2.25, 1.52, 2.95], look: [0.08, 0.92, -2.05], fov: 52, rollRad: -0.055 },
+      end: { pos: [2.45, 1.62, 2.25], look: [0.18, 0.96, -2.0], fov: 48, rollRad: -0.03 },
+      impacts: [{ at: 0.16, duration: 0.08, amp: 0.07 }],
+      sway: 0.022,
+    },
+    {
+      id: 'b08_commander_aim',
+      mode: 'shot-reverse-shot',
+      from: 0.42,
+      to: 0.66,
+      start: { pos: [-0.25, 1.48, 1.28], look: [-1.1, 1.18, -0.35], fov: 42 },
+      end: { pos: [-0.42, 1.45, 0.95], look: [-1.15, 1.22, -0.3], fov: 40 },
+      impacts: [{ at: 0.56, duration: 0.08, amp: 0.06 }],
+      sway: 0.02,
+    },
+    {
+      id: 'b08_water_pov',
+      mode: 'prop-pov',
+      from: 0.66,
+      to: 1.0,
+      start: { pos: [0.58, 1.06, 0.22], look: [0.0, 1.08, -1.25], fov: 56, rollRad: 0.04 },
+      end: { pos: [-0.25, 1.18, 0.45], look: [0.0, 1.12, -1.18], fov: 50, rollRad: -0.03 },
+      sway: 0.016,
+    },
+  ],
+  b09_echoes: [
+    {
+      id: 'b09_betrayal',
+      mode: 'low-dutch',
+      from: 0,
+      to: 0.4,
+      start: { pos: [0.42, 1.48, 1.95], look: [-0.55, 1.15, -0.75], fov: 46, rollRad: 0.06 },
+      end: { pos: [0.22, 1.38, 1.45], look: [-0.45, 1.08, -1.05], fov: 44, rollRad: 0.03 },
+      impacts: [{ at: 0.22, duration: 0.12, amp: 0.11 }],
+      sway: 0.02,
+    },
+    {
+      id: 'b09_sink_echoes',
+      mode: 'orbit-arc',
+      from: 0.4,
+      to: 1.0,
+      start: { pos: [0.35, 1.5, 1.65], look: [0.18, 0.92, -1.65], fov: 46 },
+      orbitCenter: [0.2, 0.9, -1.6],
+      orbitRadius: 2.35,
+      orbitHeight: 1.38,
+      orbitStartAngle: 0.3,
+      orbitEndAngle: -0.45,
+      sway: 0.016,
+    },
+  ],
+  b10_dice_loop: [
+    {
+      id: 'b10_dice_pov',
+      mode: 'prop-pov',
+      from: 0,
+      to: 0.78,
+      start: { pos: [0.0, 1.75, 3.6], look: [0.0, 1.35, -2.4], fov: 50 },
+      end: { pos: [0.28, 0.32, 0.56], look: [0.0, 0.18, -0.18], fov: 44, rollRad: -0.06 },
+      sway: 0.012,
+    },
+    {
+      id: 'b10_loop_return',
+      mode: 'static-lock',
+      from: 0.78,
+      to: 1.0,
+      start: INTRO_LOOP_SHOT.start,
+      sway: 0,
+      snapZoomOnGold: false,
+    },
+  ],
+};
+
+const EXPRESSION_MAP: Record<string, PresenterExpression> = {
+  b01_hook: 'suspicious',
+  b02_ring: 'calm',
+  b03_barrier: 'wide-shock',
+  b04_truce: 'intense',
+  b05_eras: 'wide-shock',
+  b06_rifle: 'suspicious',
+  b07_robot: 'frown',
+  b08_storm: 'wide-shock',
+  b09_echoes: 'frown',
+  b10_dice_loop: 'calm',
+};
+
 export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneController {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x5d5e4c);
-  const fog = new THREE.FogExp2(0x5d5e4c, 0.095);
+  scene.background = new THREE.Color(0x5c5d49);
+  const fog = new THREE.FogExp2(0x5c5d49, 0.082);
   scene.fog = fog;
 
-  const camera = new THREE.PerspectiveCamera(44, viewWidth / viewHeight, 0.1, 80);
-  camera.position.set(...INTRO_LOOP_SHOT.pos);
-  camera.lookAt(...INTRO_LOOP_SHOT.look);
+  const camera = new THREE.PerspectiveCamera(44, viewWidth / viewHeight, 0.08, 80);
+  applyDirectedCamera(camera, evaluateCameraShot([INTRO_LOOP_SHOT], 0, 0, false));
 
   const disposables: Array<{ dispose: () => void }> = [];
+  const stageCelMats: THREE.ShaderMaterial[] = [];
   const track = <T extends { dispose: () => void }>(item: T): T => {
     disposables.push(item);
     return item;
   };
+  const trackCel = (m: THREE.ShaderMaterial): THREE.ShaderMaterial => {
+    stageCelMats.push(m);
+    return track(m);
+  };
 
-  // Shared lighting (key + hemisphere + storm lightning flash)
-  const hemi = new THREE.HemisphereLight(0xd2d4c0, 0x26241f, 0.95);
+  // Shared 3-point + storm lightning + campfire bounce lights
+  const hemi = new THREE.HemisphereLight(0xd2d4c0, 0x26241f, 0.92);
   scene.add(hemi);
-  const keyLight = new THREE.DirectionalLight(0xfff1d4, 1.55);
+  const keyLight = new THREE.DirectionalLight(0xfff1d4, 1.48);
   keyLight.position.set(4, 7.5, 5);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(512, 512);
   keyLight.shadow.camera.near = 0.5;
   keyLight.shadow.camera.far = 28;
-  keyLight.shadow.camera.left = -8;
-  keyLight.shadow.camera.right = 8;
-  keyLight.shadow.camera.top = 8;
-  keyLight.shadow.camera.bottom = -8;
+  keyLight.shadow.camera.left = -9;
+  keyLight.shadow.camera.right = 9;
+  keyLight.shadow.camera.top = 9;
+  keyLight.shadow.camera.bottom = -9;
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0x889ec4, 0.65);
+  const rimLight = new THREE.DirectionalLight(0x8aa2c8, 0.62);
   rimLight.position.set(-4, 4, -5);
   scene.add(rimLight);
 
@@ -149,97 +495,230 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
   lightningLight.position.set(-2, 10, 4);
   scene.add(lightningLight);
 
-  const lampLight = new THREE.PointLight(0xffb347, 0, 7);
-  lampLight.position.set(-1.3, 1.8, -1.6);
+  const fireLight = new THREE.PointLight(0xff9b38, 1.65, 6.5);
+  fireLight.position.set(1.05, 0.52, -2.35);
+  scene.add(fireLight);
+
+  const lampLight = new THREE.PointLight(0xffb347, 0, 7.5);
+  lampLight.position.set(-1.3, 1.7, -1.6);
   scene.add(lampLight);
 
-  const dioramaFill = new THREE.PointLight(0xffe7c2, 0, 9);
-  dioramaFill.position.set(0.3, 2.0, 2.2);
+  const dioramaFill = new THREE.PointLight(0xffe9d2, 0, 9);
+  dioramaFill.position.set(0.3, 2.1, 2.2);
   scene.add(dioramaFill);
 
-  // Gritty PS1 pixel textures
-  const sepiaMudTex = track(createWetMudTexture('sepia', 8));
-  const stormMudTex = track(createWetMudTexture('storm', 8));
+  // Gritty textures & cel-shaded hero materials
   const sandstoneTex = track(createSandstoneMossTexture());
   const barkTex = track(createOakBarkTexture('#3d2b1e'));
   const rustTex = track(createRustedMetalTexture());
   const plankTex = track(createWoodPlankTexture('#5c452d'));
 
-  const sepiaGroundMat = track(createPs1Material({ map: sepiaMudTex }));
-  const stormGroundMat = track(createPs1Material({ map: stormMudTex }));
-  const stoneMat = track(createPs1Material({ map: sandstoneTex }));
-  const barkMat = track(createPs1Material({ map: barkTex }));
-  const rustMat = track(createPs1Material({ map: rustTex }));
-  const plankMat = track(createPs1Material({ map: plankTex }));
-  const obsidianMat = track(createPs1Material({ color: 0x1e2438, emissive: 0x2a3558, emissiveIntensity: 0.65 }));
-  const rifleWoodMat = track(createPs1Material({ map: barkTex, color: 0xe8bc8c, emissive: 0x5c3718, emissiveIntensity: 0.62 }));
-  const boneMat = track(createPs1Material({ color: 0xd8ceb4, emissive: 0x221d14, emissiveIntensity: 0.15 }));
-  const spiderStoneMat = track(createPs1Material({ color: 0x565c5e, emissive: 0x0b0e12, emissiveIntensity: 0.2 }));
+  const stoneMat = trackCel(
+    createPs1CelMaterial({
+      map: sandstoneTex,
+      color: 0xbcb79c,
+      shadowColor: 0x5c5a4a,
+      edgeWear: 0.24,
+      edgeWearColor: 0xd8d3b8,
+      cavityAo: 0.24,
+      facetBump: 0.08,
+    }),
+  );
+  const barkMat = trackCel(
+    createPs1CelMaterial({
+      map: barkTex,
+      color: 0x8f6c4f,
+      shadowColor: 0x3b2a1d,
+      edgeWear: 0.16,
+      edgeWearColor: 0xb89674,
+      cavityAo: 0.28,
+    }),
+  );
+  const rustMat = trackCel(
+    createPs1CelMaterial({
+      map: rustTex,
+      color: 0x9aa0a6,
+      shadowColor: 0x3d4044,
+      edgeWear: 0.28,
+      edgeWearColor: 0xc8c0b4,
+      cavityAo: 0.24,
+    }),
+  );
+  const plankMat = trackCel(
+    createPs1CelMaterial({
+      map: plankTex,
+      color: 0xa68562,
+      shadowColor: 0x453220,
+      edgeWear: 0.18,
+    }),
+  );
+  const obsidianMat = trackCel(
+    createPs1CelMaterial({
+      color: 0x100e18,
+      shadowColor: 0x040307,
+      edgeWear: 0.34,
+      edgeWearColor: 0x565d74,
+      celThreshold: 0.25,
+      sssColor: 0x1b162a,
+      sssStrength: 0.1,
+    }),
+  );
+  const rifleWoodMat = trackCel(
+    createPs1CelMaterial({
+      map: barkTex,
+      color: 0xe6ba88,
+      shadowColor: 0x7a512a,
+      edgeWear: 0.24,
+      edgeWearColor: 0xf4d6ad,
+      cavityAo: 0.22,
+      fogDensity: 0.025,
+    }),
+  );
+  const heartwoodMat = trackCel(
+    createPs1CelMaterial({
+      map: plankTex,
+      color: 0xca9a6a,
+      shadowColor: 0x8a613a,
+      edgeWear: 0.14,
+      fogDensity: 0.025,
+    }),
+  );
+  const boneMat = trackCel(
+    createPs1CelMaterial({
+      color: 0xe2d7be,
+      shadowColor: 0x8c816a,
+      edgeWear: 0.22,
+      edgeWearColor: 0xf5efe0,
+      cavityAo: 0.24,
+    }),
+  );
+  const spiderStoneMat = trackCel(
+    createPs1CelMaterial({
+      color: 0x5c6466,
+      shadowColor: 0x252a2e,
+      edgeWear: 0.3,
+      edgeWearColor: 0x9aa6ac,
+      cavityAo: 0.26,
+    }),
+  );
+  const metalWeaponMat = trackCel(
+    createPs1CelMaterial({
+      color: 0x88929b,
+      shadowColor: 0x353b42,
+      edgeWear: 0.38,
+      edgeWearColor: 0xd0d8e0,
+    }),
+  );
+  const darkPolymerMat = trackCel(
+    createPs1CelMaterial({
+      color: 0x282b30,
+      shadowColor: 0x101114,
+      edgeWear: 0.28,
+      edgeWearColor: 0x646b73,
+    }),
+  );
+  const bronzeMat = trackCel(
+    createPs1CelMaterial({
+      color: 0xa68346,
+      shadowColor: 0x4f3b1e,
+      edgeWear: 0.36,
+      edgeWearColor: 0xe0c078,
+    }),
+  );
 
-  // Hero female presenter (shared across forest-fog intro/outro & diorama)
+  // Hero 1:1 FEMALE Gothic Y2K/PS1 Presenter
   const presenter = createPresenterV2();
   scene.add(presenter.group);
 
   // =========================================================================
-  // STAGE 1: RE4 Sickly Fog Forest & 500m Stone Circle
+  // STAGE 1: RE4 Sickly Fog Forest, Displaced Splat Terrain & Poisson Clutter
   // =========================================================================
   const forestRoot = new THREE.Group();
   scene.add(forestRoot);
 
-  const forestFloor = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(34, 34, 18, 18)),
-    sepiaGroundMat,
-  );
-  forestFloor.rotation.x = -Math.PI * 0.5;
-  forestFloor.receiveShadow = true;
-  // Subtle uneven mud displacement
-  const fp = forestFloor.geometry.getAttribute('position');
-  for (let i = 0; i < fp.count; i++) {
-    const x = fp.getX(i);
-    const y = fp.getY(i);
-    const dist = Math.hypot(x, y);
-    if (dist > 3.2) {
-      fp.setZ(i, Math.sin(x * 0.55) * Math.cos(y * 0.45) * 0.24);
-    }
-  }
-  forestFloor.geometry.computeVertexNormals();
-  forestRoot.add(forestFloor);
+  const forestTerrainCfg: TerrainConfig = {
+    size: 32,
+    segments: 34,
+    mood: 'sepia',
+    circleCenterX: 0,
+    circleCenterZ: -2.1,
+    circleRadius: 4.6,
+    ridgeAmp: 0.26,
+    fogColor: 0x5c5d49,
+    fogDensity: 0.082,
+    warmLightPos: [1.05, 0.38, -2.35],
+    warmLightColor: 0xff9b38,
+    warmLightIntensity: 1.4,
+  };
+  const forestTerrain = createDisplacedSplatTerrain(forestTerrainCfg);
+  forestRoot.add(forestTerrain.mesh);
 
-  // Central wooden soil cask
-  const soilCask = new THREE.Mesh(track(new THREE.CylinderGeometry(0.46, 0.52, 0.62, 7)), plankMat);
-  soilCask.position.set(0, 0.31, -2.1);
-  soilCask.castShadow = true;
-  soilCask.receiveShadow = true;
-  forestRoot.add(soilCask);
+  const forestClutter = buildEnvironmentClutter({
+    mood: 'sepia',
+    terrainConfig: forestTerrainCfg,
+    barkMat,
+    stoneMat,
+    seed: 107,
+    exclusionZones: [
+      { kind: 'circle', x: 0.0, z: 0.25, radius: 1.25 }, // Presenter intro clearing
+      { kind: 'circle', x: 0.0, z: -2.1, radius: 1.75 }, // Central cask/campfire/duel
+      { kind: 'rect', minX: -1.1, maxX: 1.1, minZ: -0.25, maxZ: 3.6 }, // Camera corridor
+    ],
+  });
+  forestRoot.add(forestClutter.group);
 
-  // Subtle campfire glow beside cask
-  const fireCore = new THREE.Mesh(
-    track(new THREE.ConeGeometry(0.18, 0.34, 5)),
-    track(new THREE.MeshBasicMaterial({ color: 0xffa633 })),
-  );
-  fireCore.position.set(1.05, 0.16, -2.4);
-  forestRoot.add(fireCore);
+  // Foreground framing gnarled branch silhouettes (cinematic depth framing!)
+  const fgBranchL = createForkedDeadTree(barkMat, 7.1, 3.6);
+  fgBranchL.position.set(-2.35, sampleTerrainHeight(-2.35, 1.35, forestTerrainCfg), 1.35);
+  fgBranchL.rotation.y = 0.7;
+  forestRoot.add(fgBranchL);
 
-  // Dead leafless trees around perimeter
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 + 0.22;
-    const r = 6.2 + (i % 3) * 1.6;
-    const tree = createDeadTree(barkMat, i * 1.9, 4.0 + (i % 3) * 1.1);
-    tree.position.set(Math.cos(a) * r, 0, Math.sin(a) * r - 1.5);
+  // Ring of recursive forked dead trees outside the ritual clearing
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.18;
+    const r = 6.2 + (i % 3) * 1.45;
+    const tx = Math.cos(a) * r;
+    const tz = Math.sin(a) * r - 1.7;
+    const tree = createForkedDeadTree(barkMat, i * 1.9 + 0.4, 4.2 + (i % 3) * 1.15);
+    tree.position.set(tx, sampleTerrainHeight(tx, tz, forestTerrainCfg), tz);
     forestRoot.add(tree);
   }
 
-  // Ring of Sculta sandstone menhirs (filled with loaded GLB in async ready)
+  // Volumetric god-ray cones slicing diagonally through RE4 sepia fog
+  const shaftA = createVolumetricShaft({ topRadius: 0.35, bottomRadius: 1.95, height: 6.2, color: 0xe6dfb8, opacity: 0.11 });
+  shaftA.mesh.position.set(-1.35, 2.75, -2.15);
+  shaftA.mesh.rotation.set(0.18, 0.1, -0.34);
+  forestRoot.add(shaftA.mesh);
+
+  const shaftB = createVolumetricShaft({ topRadius: 0.28, bottomRadius: 1.55, height: 5.8, color: 0xd9d4ad, opacity: 0.085 });
+  shaftB.mesh.position.set(1.8, 2.65, -3.4);
+  shaftB.mesh.rotation.set(0.12, 0, -0.28);
+  forestRoot.add(shaftB.mesh);
+
+  // Central wooden soil cask mount (Sculta GLB loaded async)
+  const caskMount = new THREE.Group();
+  caskMount.position.set(0, 0, -2.1);
+  forestRoot.add(caskMount);
+
+  // Real Sculta campfire logs + hearth stones + animated layered pixel flames/sparks/smoke!
+  const campfireGroup = new THREE.Group();
+  campfireGroup.position.set(1.05, 0, -2.35);
+  forestRoot.add(campfireGroup);
+  const campfireLogsMount = new THREE.Group();
+  campfireGroup.add(campfireLogsMount);
+  const campfireFx = createCampfireFx(505);
+  campfireGroup.add(campfireFx.group);
+
+  // Ring of Sculta sandstone menhirs
   const menhirRingGroup = new THREE.Group();
   menhirRingGroup.position.set(0, 0, -2.1);
   forestRoot.add(menhirRingGroup);
 
   const crows = createCrowFlock(2);
   forestRoot.add(crows.group);
-  const forestMotes = createDriftingMotes(64, 0xd8d2b8);
+  const forestMotes = createDriftingMotes(72, 0xd8d2b8);
   forestRoot.add(forestMotes.points);
 
-  // Giant misty monumental year sprites towering behind the fog
   const yearSpriteOld = createMonumentalYearSprite('2500 a.C.', '#d7d1ba', 0.34);
   yearSpriteOld.sprite.position.set(0, 3.3, -9.0);
   forestRoot.add(yearSpriteOld.sprite);
@@ -248,7 +727,7 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
   yearSpriteNow.sprite.visible = false;
   forestRoot.add(yearSpriteNow.sprite);
 
-  // NPC cast inside Stage 1
+  // Stage 1 NPCs (all upgraded sculpted PS1/PS2 masculine rigs!)
   const prisoner = createPs1Npc('prisoner');
   prisoner.group.position.set(-0.35, 0, -2.1);
   forestRoot.add(prisoner.group);
@@ -258,34 +737,43 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
   const agent = createPs1Npc('modern-agent');
   const duelists: Ps1NpcRig[] = [gaul, knight, agent];
   for (const d of duelists) {
-    d.group.position.set(1.45, 0, -1.8);
-    d.group.rotation.y = -1.3;
+    d.group.position.set(0.62, 0, -1.9);
+    d.group.rotation.y = -0.95;
     d.group.visible = false;
     forestRoot.add(d.group);
   }
 
-  // Remote-controlled drone robot in Beat 7 (CCTV)
+  // Engineer insert-cut rig holding remote control switch for Beat 7!
+  const insertEngineer = createPs1Npc('engineer');
+  insertEngineer.group.position.set(-1.32, 0, -0.22);
+  insertEngineer.group.rotation.y = 0.28;
+  insertEngineer.group.visible = false;
+  const remoteCtrl = buildRemoteControl(track);
+  remoteCtrl.group.scale.setScalar(0.95);
+  remoteCtrl.group.position.set(0.0, -0.26, 0.10);
+  remoteCtrl.group.rotation.x = Math.PI * 0.5;
+  insertEngineer.attachWeapon(remoteCtrl.group);
+  forestRoot.add(insertEngineer.group);
+
+  // Sculta tracked bomb-disposal drone robot mount for Beat 7 CCTV
   const cctvRobot = new THREE.Group();
-  cctvRobot.position.set(0.35, 0.25, -1.25);
-  const chassis = new THREE.Mesh(track(new THREE.BoxGeometry(0.62, 0.24, 0.72)), rustMat);
-  const turret = new THREE.Mesh(track(new THREE.BoxGeometry(0.36, 0.22, 0.38)), spiderStoneMat);
-  turret.position.set(0, 0.22, 0);
-  const camEye = new THREE.Mesh(
-    track(new THREE.BoxGeometry(0.14, 0.1, 0.1)),
-    track(new THREE.MeshBasicMaterial({ color: 0xff3b30 })),
-  );
-  camEye.position.set(0, 0.24, 0.22);
-  cctvRobot.add(chassis, turret, camEye);
+  cctvRobot.position.set(0.35, 0.0, -1.25);
   cctvRobot.visible = false;
+  const cctvRedEye = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.08, 0.06, 0.06)),
+    track(new THREE.MeshBasicMaterial({ color: 0xff2d20 })),
+  );
+  cctvRedEye.position.set(0, 0.80, -0.25);
+  cctvRobot.add(cctvRedEye);
   forestRoot.add(cctvRobot);
 
-  const smashBurst = createPixelBurst(0xffffff, 24, 777, 1.35);
-  smashBurst.group.position.set(0.35, 0.45, -1.15);
+  const smashBurst = createPixelBurst(0xffffff, 26, 777, 1.35);
+  smashBurst.group.position.set(0.35, 0.72, -1.15);
   forestRoot.add(smashBurst.group);
 
-  // Bone dice close-up pedestal for Beat 10
+  // Carved bone dice prop on mossy forest floor for Beat 10 Prop-POV!
   const diceHolder = new THREE.Group();
-  diceHolder.position.set(0, 0.85, -0.5);
+  diceHolder.position.set(0.0, 0.22, -0.18);
   diceHolder.visible = false;
   forestRoot.add(diceHolder);
 
@@ -296,20 +784,19 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
   dioramaRoot.visible = false;
   scene.add(dioramaRoot);
 
-  const stars = createStarfield(160);
+  const stars = createStarfield(180);
   dioramaRoot.add(stars);
 
-  // Subtle dark slate disc floor under diorama
   const dioFloor = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(3.2, 3.4, 0.16, 18)),
+    track(new THREE.CylinderGeometry(3.4, 3.6, 0.16, 18)),
     track(createPs1Material({ color: 0x151a2e })),
   );
   dioFloor.position.set(0, -0.08, 0);
   dioramaRoot.add(dioFloor);
 
-  // (a) Miniature 500m Stone-Circle Diorama + glowing barrier grid
+  // Miniature 500m Stone-Circle Diorama + glowing barrier grid
   const miniCircle = new THREE.Group();
-  miniCircle.position.set(0.55, 0.92, -0.25);
+  miniCircle.position.set(0.45, 0.92, -0.35);
   dioramaRoot.add(miniCircle);
 
   const miniBase = new THREE.Mesh(
@@ -334,69 +821,122 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
   miniPrisoner.group.scale.setScalar(0.24);
   miniCircle.add(miniPrisoner.group);
 
-  const barrierBurst = createPixelBurst(0xf4c542, 18, 303, 0.55);
+  const barrierBurst = createPixelBurst(0xf4c542, 20, 303, 0.58);
   miniCircle.add(barrierBurst.group);
 
-  // (b) Sculta wooden oak rifle cutaway assembly
+  // Sculta wooden oak rifle cutaway assembly (vertical butterfly reveal with obsidian thorns!)
   const rifleCutaway = new THREE.Group();
-  rifleCutaway.position.set(0.22, 1.38, 0.12);
-  rifleCutaway.rotation.y = 0.08;
+  rifleCutaway.position.set(0.0, 1.32, 0.0);
   rifleCutaway.visible = false;
   dioramaRoot.add(rifleCutaway);
 
   const rifleLeftGroup = new THREE.Group();
   const rifleRightGroup = new THREE.Group();
-  const obsidianCore = new THREE.Group();
+  // Flush solid heartwood grain strip backing each split cut face
+  const woodCoreGeo = track(new THREE.PlaneGeometry(0.11, 0.82));
+  const corePlateL = new THREE.Mesh(woodCoreGeo, heartwoodMat);
+  corePlateL.position.set(0.004, 0.06, 0.02);
+  corePlateL.rotation.y = Math.PI * 0.5;
+  rifleLeftGroup.add(corePlateL);
+  const corePlateR = new THREE.Mesh(woodCoreGeo, heartwoodMat);
+  corePlateR.position.set(-0.004, 0.06, 0.02);
+  corePlateR.rotation.y = -Math.PI * 0.5;
+  rifleRightGroup.add(corePlateR);
+
+  const obsidianCore = buildObsidianThorns(obsidianMat, track);
   rifleCutaway.add(rifleLeftGroup, rifleRightGroup, obsidianCore);
 
-  // Embedded obsidian thorn shards revealed inside solid boreless wood
-  const shardGeo = track(new THREE.ConeGeometry(0.045, 0.24, 4));
-  for (let i = 0; i < 6; i++) {
-    const s = new THREE.Mesh(shardGeo, obsidianMat);
-    s.position.set(0, -0.05 + (i % 3) * 0.06, -0.2 + i * 0.12);
-    s.rotation.set(Math.PI * 0.48 + (i % 2) * 0.4, 0, i * 0.8);
-    obsidianCore.add(s);
-  }
+  // Subtle rim glow shaft behind rifle cutaway
+  const dioShaft = createVolumetricShaft({ topRadius: 0.4, bottomRadius: 1.5, height: 3.8, color: 0x6f8cc8, opacity: 0.08 });
+  dioShaft.mesh.position.set(0.0, 1.4, -0.8);
+  dioramaRoot.add(dioShaft.mesh);
 
   // =========================================================================
-  // STAGE 3: Stormy Night Trailer, Rain, Lightning & 12-Legged Construct
+  // STAGE 3: Stormy Night Trailer, Rain, Ripples, Puddles & 12-Legged Construct
   // =========================================================================
   const stormRoot = new THREE.Group();
   stormRoot.visible = false;
   scene.add(stormRoot);
 
-  const stormFloor = new THREE.Mesh(track(new THREE.PlaneGeometry(34, 34)), stormGroundMat);
-  stormFloor.rotation.x = -Math.PI * 0.5;
-  stormFloor.receiveShadow = true;
-  stormRoot.add(stormFloor);
+  const stormTerrainCfg: TerrainConfig = {
+    size: 32,
+    segments: 34,
+    mood: 'storm',
+    circleCenterX: 0,
+    circleCenterZ: -2.0,
+    circleRadius: 4.5,
+    ridgeAmp: 0.22,
+    fogColor: 0x161f2b,
+    fogDensity: 0.07,
+    warmLightPos: [-0.45, 1.25, -1.9],
+    warmLightColor: 0xffb347,
+    warmLightIntensity: 1.65,
+  };
+  const stormTerrain = createDisplacedSplatTerrain(stormTerrainCfg);
+  stormRoot.add(stormTerrain.mesh);
 
-  // Weathered research trailer + flickering warm amber lamp
+  const stormClutter = buildEnvironmentClutter({
+    mood: 'storm',
+    terrainConfig: stormTerrainCfg,
+    barkMat,
+    stoneMat,
+    seed: 907,
+    exclusionZones: [
+      { kind: 'circle', x: -1.55, z: -2.5, radius: 1.9 }, // Trailer pad
+      { kind: 'circle', x: 0.0, z: -1.4, radius: 1.35 }, // Water mirror / sinking clearing
+      { kind: 'rect', minX: -0.9, maxX: 0.9, minZ: 0.1, maxZ: 3.2 },
+    ],
+  });
+  stormRoot.add(stormClutter.group);
+
+  const puddleRipples = createPuddleRipples(stormClutter.puddlePositions, 811);
+  stormRoot.add(puddleRipples.group);
+
+  // Weathered research trailer + flickering warm amber window + volumetric light spill!
   const trailer = new THREE.Group();
   trailer.position.set(-1.55, 0, -2.5);
   const tBody = new THREE.Mesh(track(new THREE.BoxGeometry(2.1, 1.65, 3.2)), rustMat);
   tBody.position.y = 1.05;
   tBody.castShadow = true;
+  const to = attachInkOutline(tBody, 0.014, [135, 240], 0x090b0f);
+  track(to.material);
   trailer.add(tBody);
+
   const tWindow = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(0.62, 0.42)),
-    track(new THREE.MeshBasicMaterial({ color: 0xffb347 })),
+    track(new THREE.PlaneGeometry(0.68, 0.44)),
+    track(new THREE.MeshBasicMaterial({ color: 0xffb84d })),
   );
   tWindow.position.set(1.06, 1.25, 0.55);
   tWindow.rotation.y = Math.PI * 0.5;
   trailer.add(tWindow);
+
+  const windowSpill = createVolumetricShaft({ topRadius: 0.28, bottomRadius: 1.35, height: 3.4, color: 0xffa633, opacity: 0.16 });
+  windowSpill.mesh.position.set(2.4, 0.72, 0.55);
+  windowSpill.mesh.rotation.z = -1.18;
+  trailer.add(windowSpill.mesh);
   stormRoot.add(trailer);
 
-  // Crooked wooden stakes in mud
+  // Crooked wooden stakes & dead trees in rain
   const stakeGeo = track(new THREE.CylinderGeometry(0.03, 0.055, 1.1, 4));
   for (let i = 0; i < 6; i++) {
+    const sx = -0.2 + i * 0.72;
+    const sz = -0.7 - (i % 2) * 1.1;
     const st = new THREE.Mesh(stakeGeo, barkMat);
-    st.position.set(-0.2 + i * 0.72, 0.48, -0.7 - (i % 2) * 1.1);
+    st.position.set(sx, sampleTerrainHeight(sx, sz, stormTerrainCfg) + 0.46, sz);
     st.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.14;
     stormRoot.add(st);
   }
+  for (let i = 0; i < 6; i++) {
+    const a = -0.6 + i * 0.72;
+    const r = 6.2 + (i % 2) * 1.6;
+    const tx = Math.cos(a) * r;
+    const tz = -2.6 + Math.sin(a) * -r * 0.7;
+    const dt = createForkedDeadTree(barkMat, 12.1 + i * 1.7, 4.4 + (i % 2));
+    dt.position.set(tx, sampleTerrainHeight(tx, tz, stormTerrainCfg), tz);
+    stormRoot.add(dt);
+  }
 
-  // Storm rain sheets
-  const rain = createPixelRainSheet(150, 9, 7, 9);
+  const rain = createPixelRainSheet(170, 9.5, 7.5, 9.5);
   stormRoot.add(rain.group);
 
   // 12-legged stone-and-branch spider robot construct
@@ -405,18 +945,15 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
   stormRoot.add(constructGroup);
   const spiderBodyGroup = new THREE.Group();
   constructGroup.add(spiderBodyGroup);
-  const spiderLegs = buildTwelveStoneLegs(spiderStoneMat);
-  for (const leg of spiderLegs) {
-    constructGroup.add(leg.hip);
-  }
+  const spiderLegs = buildTwelveStoneLegs(spiderStoneMat, track);
+  for (const leg of spiderLegs) constructGroup.add(leg.hip);
 
-  // Floating square of shimmering water + orbiting pixel bees (Act 2 cut)
-  const floatingWater = createFloatingWaterMirror(1.55);
-  floatingWater.group.position.set(0.0, 0.88, -0.8);
+  // Floating flow-map water mirror with Sculta lotus flowers & alpha-winged bees
+  const floatingWater = createFloatingWaterMirror(1.58);
+  floatingWater.group.position.set(0.0, 0.92, -0.78);
   floatingWater.group.visible = false;
   stormRoot.add(floatingWater.group);
 
-  // Storm NPCs (engineer, commander, prisoner + 3 fading ghost echoes!)
   const engineer = createPs1Npc('engineer');
   engineer.group.position.set(-0.65, 0, -0.65);
   engineer.group.rotation.y = 1.05;
@@ -445,75 +982,123 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
   sinkBurst.group.position.set(0, 0.55, -1.65);
   stormRoot.add(sinkBurst.group);
 
-  // Load all 5 Sculta .glb hero assets asynchronously via ready promise
+  // Load ALL 13 Sculta .glb hero/weapon assets asynchronously
   const loader = new GLTFLoader();
   const ready = Promise.all([
     loader.loadAsync('/models/menhir-stone.glb'),
     loader.loadAsync('/models/wooden-rifle-left.glb'),
     loader.loadAsync('/models/wooden-rifle-right.glb'),
+    loader.loadAsync('/models/modern-rifle.glb'),
+    loader.loadAsync('/models/medieval-sword.glb'),
+    loader.loadAsync('/models/gaul-spear.glb'),
+    loader.loadAsync('/models/campfire-logs.glb'),
+    loader.loadAsync('/models/soil-cask.glb'),
     loader.loadAsync('/models/stone-spider-robot.glb'),
+    loader.loadAsync('/models/drone-robot.glb'),
+    loader.loadAsync('/models/lotus-flower.glb'),
+    loader.loadAsync('/models/stylized-bee.glb'),
     loader.loadAsync('/models/bone-dice.glb'),
   ])
-    .then(([menhirGltf, rifleLGltf, rifleRGltf, spiderGltf, diceGltf]) => {
-      // Populate 9 sandstone menhirs around the 500m stone circle (leave open +Z camera sightline!)
-      const menhirTemplate = menhirGltf.scene;
-      menhirTemplate.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.material = stoneMat;
+    .then(([
+      menhirGltf, rifleLGltf, rifleRGltf, modernRifleGltf, swordGltf, spearGltf,
+      campfireGltf, caskGltf, spiderGltf, droneGltf, lotusGltf, beeGltf, diceGltf,
+    ]) => {
+      const styleMeshes = (root: THREE.Object3D, resolveMat: (name: string) => THREE.Material, outline = 0.011): void => {
+        const meshes: THREE.Mesh[] = [];
+        root.traverse((o) => {
+          if (o instanceof THREE.Mesh) meshes.push(o);
+        });
+        for (const o of meshes) {
+          o.material = resolveMat(o.name.toLowerCase());
           o.castShadow = true;
           o.receiveShadow = true;
           track(o.geometry);
+          if (outline > 0) {
+            const ink = attachInkOutline(o, outline, [135, 240], 0x09070b);
+            track(ink.material);
+          }
         }
-      });
+      };
+
+      // Menhir stone ring
+      styleMeshes(menhirGltf.scene, () => stoneMat, 0.014);
       for (let i = 0; i < 8; i++) {
-        // Arc spanning back/sides cleanly (skip front camera corridor near +Z)
         const a = Math.PI * 0.72 + (i / 7) * Math.PI * 1.56;
         const r = 4.6;
-        const clone = menhirTemplate.clone(true);
-        clone.position.set(Math.cos(a) * r, -0.05, Math.sin(a) * r);
+        const clone = menhirGltf.scene.clone(true);
+        const mx = Math.cos(a) * r;
+        const mz = Math.sin(a) * r;
+        clone.position.set(mx, sampleTerrainHeight(mx, mz - 2.1, forestTerrainCfg) - 0.08, mz);
         clone.rotation.y = -a + Math.PI * 0.5;
         clone.scale.set(0.85 + (i % 3) * 0.12, 0.8 + (i % 2) * 0.22, 0.85);
         menhirRingGroup.add(clone);
       }
 
-      // Mount rifle cutaway halves (bright oak texture + outward inspection alignment)
-      for (const [gltf, target] of [
-        [rifleLGltf, rifleLeftGroup],
-        [rifleRGltf, rifleRightGroup],
-      ] as const) {
-        gltf.scene.traverse((o) => {
-          if (o instanceof THREE.Mesh) {
-            o.material = rifleWoodMat;
-            o.castShadow = true;
-            track(o.geometry);
-          }
-        });
-        gltf.scene.rotation.y = Math.PI * 0.5;
-        gltf.scene.scale.setScalar(0.82);
-        target.add(gltf.scene);
-      }
+      // Soil cask & campfire logs
+      styleMeshes(caskGltf.scene, (n) => (n.includes('iron') || n.includes('hoop') ? rustMat : n.includes('soil') ? barkMat : plankMat), 0.012);
+      caskMount.add(caskGltf.scene);
 
-      // Mount stone-and-branch spider robot body
-      spiderGltf.scene.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          const isWood = o.name.toLowerCase().includes('wood');
-          o.material = isWood ? barkMat : spiderStoneMat;
-          o.castShadow = true;
-          track(o.geometry);
-        }
-      });
+      styleMeshes(campfireGltf.scene, (n) => (n.includes('stone') ? stoneMat : n.includes('ash') ? darkPolymerMat : barkMat), 0.01);
+      campfireLogsMount.add(campfireGltf.scene);
+
+      // Vertical butterfly cutaway oak rifle halves!
+      styleMeshes(rifleLGltf.scene, () => rifleWoodMat, 0.011);
+      styleMeshes(rifleRGltf.scene, () => rifleWoodMat, 0.011);
+      rifleLGltf.scene.rotation.x = Math.PI * 0.5;
+      rifleRGltf.scene.rotation.x = Math.PI * 0.5;
+      rifleLeftGroup.add(rifleLGltf.scene);
+      rifleRightGroup.add(rifleRGltf.scene);
+
+      // Real Sculta weapons oriented along -Y of forearm so aiming thrusts them straight forward (+Z)!
+      styleMeshes(spearGltf.scene, (n) => (n.includes('head') ? bronzeMat : plankMat), 0.009);
+      spearGltf.scene.rotation.set(-Math.PI * 0.5, 0, 0);
+      gaul.attachWeapon(spearGltf.scene);
+
+      styleMeshes(swordGltf.scene, (n) => (n.includes('hilt') ? plankMat : n.includes('guard') ? rustMat : metalWeaponMat), 0.009);
+      swordGltf.scene.rotation.set(-Math.PI * 0.42, 0, 0);
+      knight.attachWeapon(swordGltf.scene);
+
+      styleMeshes(modernRifleGltf.scene, (n) => (n.includes('steel') ? metalWeaponMat : darkPolymerMat), 0.009);
+      modernRifleGltf.scene.rotation.order = 'YXZ';
+      modernRifleGltf.scene.rotation.set(-Math.PI * 0.5, Math.PI, 0);
+      agent.attachWeapon(modernRifleGltf.scene);
+
+      const cmdRifle = modernRifleGltf.scene.clone(true);
+      commander.attachWeapon(cmdRifle);
+
+      // Bomb-disposal drone robot (Beat 7)
+      styleMeshes(droneGltf.scene, (n) => (n.includes('track') || n.includes('optic') ? darkPolymerMat : rustMat), 0.012);
+      droneGltf.scene.rotation.y = Math.PI;
+      cctvRobot.add(droneGltf.scene);
+
+      // Stone spider construct (Beat 8)
+      styleMeshes(spiderGltf.scene, (n) => (n.includes('wood') ? barkMat : spiderStoneMat), 0.013);
       spiderGltf.scene.scale.setScalar(1.18);
       spiderBodyGroup.add(spiderGltf.scene);
 
-      // Mount carved ancient bone dice
-      diceGltf.scene.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
-          o.material = boneMat;
-          o.castShadow = true;
-          track(o.geometry);
-        }
-      });
-      diceGltf.scene.scale.setScalar(1.85);
+      // Lotus flowers & stylized bees for floating water mirror
+      const lotusMat = trackCel(
+        createPs1CelMaterial({
+          color: 0xe87b9a,
+          shadowColor: 0x8a3b58,
+          sssColor: 0xffc2d4,
+          sssStrength: 0.35,
+          edgeWear: 0.22,
+        }),
+      );
+      const stamenMat = trackCel(
+        createPs1CelMaterial({ color: 0xf4c542, shadowColor: 0x996e14 }),
+      );
+      styleMeshes(lotusGltf.scene, (n) => (n.includes('center') ? stamenMat : lotusMat), 0.008);
+
+      const beeBlackMat = trackCel(createPs1CelMaterial({ color: 0x16141a, shadowColor: 0x070609 }));
+      const beeGoldMat = trackCel(createPs1CelMaterial({ color: 0xf4c542, shadowColor: 0x9e7410 }));
+      styleMeshes(beeGltf.scene, (n) => (n.includes('yellow') ? beeGoldMat : beeBlackMat), 0.007);
+      floatingWater.setTemplates({ flower: lotusGltf.scene, bee: beeGltf.scene });
+
+      // Carved ancient bone dice
+      styleMeshes(diceGltf.scene, () => boneMat, 0.01);
+      diceGltf.scene.scale.setScalar(1.25);
       diceHolder.add(diceGltf.scene);
     })
     .catch((err) => {
@@ -521,13 +1106,14 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
     });
 
   const stages: StageDescriptor[] = [
-    { id: 'forest-fog', root: forestRoot, backgroundHex: 0x5c5d49, fogColorHex: 0x5c5d49, fogDensity: 0.085 },
-    { id: 'diorama', root: dioramaRoot, backgroundHex: 0x090d1b, fogColorHex: 0x090d1b, fogDensity: 0.032 },
-    { id: 'storm-night', root: stormRoot, backgroundHex: 0x161f2b, fogColorHex: 0x161f2b, fogDensity: 0.072 },
+    { id: 'forest-fog', root: forestRoot, backgroundHex: 0x5c5d49, fogColorHex: 0x5c5d49, fogDensity: 0.082 },
+    { id: 'diorama', root: dioramaRoot, backgroundHex: 0x090d1b, fogColorHex: 0x090d1b, fogDensity: 0.028 },
+    { id: 'storm-night', root: stormRoot, backgroundHex: 0x161f2b, fogColorHex: 0x161f2b, fogDensity: 0.07 },
   ];
 
-  const lookTarget = new THREE.Vector3(0, 1.5, 3);
+  const lookTarget = new THREE.Vector3(0, 1.4, 3);
   const labelWorld = new THREE.Vector3();
+  const allActorsWithEnv = [presenter, prisoner, ...duelists, insertEngineer, miniPrisoner, engineer, commander, stormPrisoner];
 
   const getPostEffects = (state: TimelineFrameState): { grade: ColorGradePreset; glitch: number } => {
     const grade: ColorGradePreset =
@@ -537,8 +1123,8 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
           ? 're4-storm'
           : 're4-sepia';
     const glitch =
-      state.overlay === 'cctv' && state.beatProgress > 0.78
-        ? Math.min(1, (state.beatProgress - 0.78) * 4.2)
+      state.overlay === 'cctv' && state.beatProgress > 0.74
+        ? Math.min(1, (state.beatProgress - 0.74) * 3.8)
         : 0;
     return { grade, glitch };
   };
@@ -547,12 +1133,55 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
     const t = state.timeSec;
     const bp = state.beatProgress;
     const beatId = state.beat.id;
+    const activeStage = state.stage === 'studio' ? 'forest-fog' : state.stage;
 
-    activateStage(scene, fog, stages, state.stage === 'studio' ? 'forest-fog' : state.stage);
+    activateStage(scene, fog, stages, activeStage);
 
-    // Default visibility resets
+    // Sync cel-shader atmosphere, warm bounce & terrain time
+    const fireFlick = 1.1 + Math.sin(t * 11.5) * 0.25 + Math.cos(t * 17.3) * 0.14;
+    const envPayload =
+      activeStage === 'diorama'
+        ? {
+            fogColor: 0x090d1b,
+            fogDensity: 0.028,
+            warmLightPos: [0.3, 1.8, 1.9] as [number, number, number],
+            warmLightColor: 0xffe4cc,
+            warmLightIntensity: beatId === 'b06_rifle' ? 0.55 : 0.35,
+            bounceSkyColor: 0x8ea6d8,
+            bounceGroundColor: 0x16192c,
+          }
+        : activeStage === 'storm-night'
+          ? {
+              fogColor: 0x161f2b,
+              fogDensity: 0.07,
+              warmLightPos: [-0.45, 1.25, -1.9] as [number, number, number],
+              warmLightColor: 0xffb347,
+              warmLightIntensity: 0.95 + Math.sin(t * 13) * 0.18,
+              bounceSkyColor: 0x6f8eb5,
+              bounceGroundColor: 0x171d24,
+            }
+          : {
+              fogColor: 0x5c5d49,
+              fogDensity: 0.082,
+              warmLightPos: [1.05, 0.52, -2.35] as [number, number, number],
+              warmLightColor: 0xff9b38,
+              warmLightIntensity: 0.85 * fireFlick,
+              bounceSkyColor: 0xaab094,
+              bounceGroundColor: 0x26231c,
+            };
+
+    updateCelEnvironment(stageCelMats, envPayload);
+    for (const actor of allActorsWithEnv) actor.setEnvironment(envPayload);
+
+    forestTerrain.material.uniforms.uTimeSec!.value = t;
+    forestTerrain.material.uniforms.uWarmLightIntensity!.value = fireFlick * 1.15;
+    stormTerrain.material.uniforms.uTimeSec!.value = t;
+
+    // Resets
+    caskMount.visible = true;
     presenter.group.visible = false;
     duelists.forEach((d) => (d.group.visible = false));
+    insertEngineer.group.visible = false;
     cctvRobot.visible = false;
     diceHolder.visible = false;
     yearSpriteNow.sprite.visible = false;
@@ -563,44 +1192,54 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
     lightningLight.intensity = 0;
     lampLight.intensity = 0;
     dioramaFill.intensity = 0;
-    keyLight.intensity = 1.55;
+    fireLight.intensity = activeStage === 'forest-fog' ? 1.5 * fireFlick : 0;
+    keyLight.intensity = 1.48;
     keyLight.color.setHex(0xfff1d4);
 
-    // Presenter animation state
+    // Animate campfire, shafts, crows & motes continuously
+    campfireFx.update(t);
+    shaftA.update(t);
+    shaftB.update(t);
+    dioShaft.update(t);
+    windowSpill.update(t);
+    crows.update(t);
+    forestMotes.update(t);
+
+    // Female presenter base expression + lip sync + pose
+    presenter.setExpression(EXPRESSION_MAP[beatId] ?? 'calm');
     presenter.setPose(state.activePose, state.poseBlend, state.previousPose, t);
     presenter.setMouthOpen(state.mouthOpen);
 
+    // Evaluate multi-subshot dynamic camera!
+    const subshots = BEAT_SUBSHOTS[beatId] ?? [INTRO_LOOP_SHOT];
+    const camState = evaluateCameraShot(subshots, bp, t, state.isGoldCaption);
+    applyDirectedCamera(camera, camState);
+
     // -----------------------------------------------------------------
-    // BEAT-BY-BEAT 3-STAGE STORYBOARD DIRECTOR
+    // BEAT-BY-BEAT CINEMATIC ACTING & BLOCKING
     // -----------------------------------------------------------------
     if (beatId === 'b01_hook') {
       presenter.group.visible = true;
       presenter.group.position.set(0.0, 0, 0.25);
       presenter.group.rotation.y = 0;
+      presenter.setAct(bp < 0.7 ? 'weightShift' : 'leanIntoLens', t, Math.max(0, (bp - 0.7) / 0.3));
       prisoner.group.visible = true;
       prisoner.group.position.set(-0.78, 0, -2.55);
-      prisoner.setAction('idle', t);
-      crows.update(t);
-      forestMotes.update(t);
-      applyCameraShot(camera, INTRO_LOOP_SHOT, t, 0.015);
-      lookTarget.set(camera.position.x, camera.position.y - 0.1, camera.position.z);
+      prisoner.setAction('sitByFire', t);
+      lookTarget.set(camera.position.x, camera.position.y, camera.position.z);
       presenter.lookAt(lookTarget);
     } else if (beatId === 'b02_ring') {
       prisoner.group.visible = true;
-      prisoner.group.position.set(-0.82, 0, -1.65);
-      prisoner.setAction('walk', t);
-      crows.update(t);
-      forestMotes.update(t);
-      const shot = interpolateCameraShot(
-        { pos: [3.6, 4.1, 4.4], look: [0.0, 0.85, -2.1], fov: 48 },
-        { pos: [0.95, 1.52, 0.7], look: [-0.5, 1.12, -1.85], fov: 44 },
-        bp,
-      );
-      applyCameraShot(camera, shot, t, 0.02);
+      const inPov = camState.subshotId === 'b02_campfire_pov';
+      prisoner.group.position.set(-0.72, 0, -1.78);
+      prisoner.group.rotation.y = inPov ? 1.15 : t * 0.4;
+      prisoner.setAction(inPov ? 'sitByFire' : 'paceFire', t);
     } else if (beatId === 'b03_barrier') {
       presenter.group.visible = true;
-      presenter.group.position.set(-0.72, 0, 0.15);
+      const walkP = Math.min(1, bp / 0.38);
+      presenter.group.position.set(-0.72 + walkP * 0.16, 0, 0.25 - walkP * 0.04);
       presenter.group.rotation.y = 0.28;
+      presenter.setAct(bp < 0.38 ? 'walkTo' : bp > 0.8 ? 'weightShift' : 'pointAtProp', t, bp);
       miniCircle.visible = true;
       miniCircle.position.set(0.45, 0.92, -0.35);
       miniCircle.scale.setScalar(0.68);
@@ -616,111 +1255,90 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
         Math.sin(walkAngle) * bounceDist,
       );
       miniPrisoner.group.rotation.y = -walkAngle;
-      miniPrisoner.setAction('walk', t);
+      miniPrisoner.setAction(bp > 0.62 && bp < 0.78 ? 'recoilBack' : 'walk', t, Math.max(0, (bp - 0.62) / 0.16));
       const zapPulse = bp > 0.62 && bp < 0.86 ? 1.0 - (bp - 0.62) / 0.24 : 0;
       barrier.update(t, zapPulse);
-      if (bp > 0.66) {
+      if (bp > 0.64) {
         barrierBurst.group.position.copy(miniPrisoner.group.position);
-        barrierBurst.update((bp - 0.66) / 0.28);
+        barrierBurst.update((bp - 0.64) / 0.28);
       }
-
-      const shot = interpolateCameraShot(
-        { pos: [-0.3, 1.5, 4.45], look: [-0.15, 1.08, -0.1], fov: 48 },
-        { pos: [-0.15, 1.55, 3.95], look: [-0.08, 1.05, -0.18], fov: 48 },
-        bp,
-      );
-      applyCameraShot(camera, shot, t, 0.014);
       lookTarget.set(camera.position.x, camera.position.y, camera.position.z);
       presenter.lookAt(lookTarget);
     } else if (beatId === 'b04_truce') {
+      if (camState.subshotId === 'b04_whisper_lean') {
+        presenter.group.visible = true;
+        presenter.group.position.set(0.0, 0, 0.25);
+        presenter.group.rotation.y = 0;
+        presenter.setAct('leanIntoLens', t, camState.localProgress);
+        lookTarget.set(camera.position.x, camera.position.y, camera.position.z);
+        presenter.lookAt(lookTarget);
+      }
       prisoner.group.visible = true;
-      prisoner.group.position.set(-0.78, 0, -1.75);
-      prisoner.setAction('idle', t);
-      crows.update(t);
-      forestMotes.update(t);
-      const shot = interpolateCameraShot(
-        { pos: [-2.4, 0.92, 1.65], look: [-0.35, 1.25, -2.0], fov: 50 },
-        { pos: [0.45, 1.38, 1.3], look: [-0.55, 1.18, -1.85], fov: 44 },
-        bp,
-      );
-      applyCameraShot(camera, shot, t, 0.022);
+      prisoner.group.position.set(-0.78, 0, -1.78);
+      prisoner.setAction('paceFire', t);
     } else if (beatId === 'b05_eras') {
+      caskMount.visible = false;
       prisoner.group.visible = true;
-      prisoner.group.position.set(-0.62, 0, -2.0);
-      prisoner.group.rotation.y = 0.85;
-      prisoner.setAction('idle', t);
-      yearSpriteNow.sprite.visible = bp > 0.66;
-      yearSpriteOld.sprite.visible = bp <= 0.66;
-      crows.update(t);
-      forestMotes.update(t);
+      prisoner.group.position.set(-0.66, 0, -1.55);
+      prisoner.group.rotation.y = 1.05;
+      prisoner.setAction(bp > 0.45 && bp < 0.66 ? 'recoilBack' : 'aim', t, Math.max(0, (bp - 0.45) / 0.21));
+      yearSpriteNow.sprite.visible = false;
+      yearSpriteOld.sprite.visible = false;
 
-      // Swap historical duelist NPC matching era odometer progression facing prisoner
-      const duelistIdx = bp < 0.36 ? 0 : bp < 0.7 ? 1 : 2;
+      const duelistIdx = bp < 0.35 ? 0 : bp < 0.69 ? 1 : 2;
       const activeDuelist = duelists[duelistIdx]!;
       activeDuelist.group.visible = true;
-      activeDuelist.group.position.set(0.62, 0, -1.9);
-      activeDuelist.group.rotation.y = -0.95;
-      activeDuelist.setAction('aim', t);
-
-      const shot = interpolateCameraShot(
-        { pos: [0.0, 1.48, 2.75], look: [0.0, 1.15, -1.95], fov: 46 },
-        { pos: [-0.08, 1.44, 2.15], look: [0.0, 1.12, -1.95], fov: 46 },
-        bp,
-      );
-      applyCameraShot(camera, shot, t, 0.018);
+      const lungeP = camState.localProgress;
+      activeDuelist.group.position.set(0.72 - Math.sin(lungeP * Math.PI) * 0.20, 0, -1.55);
+      activeDuelist.group.rotation.y = -1.05;
+      activeDuelist.setAction(duelistIdx === 2 ? 'aim' : 'lungeStrike', t, lungeP);
     } else if (beatId === 'b06_rifle') {
       presenter.group.visible = false;
       miniCircle.visible = false;
       rifleCutaway.visible = true;
       rifleCutaway.position.set(0.0, 1.32, 0.0);
-      rifleCutaway.rotation.y = 0.04;
       dioramaFill.intensity = 3.2;
       keyLight.intensity = 2.4;
       keyLight.color.setHex(0xffe9cc);
 
-      const xf = computeCutawayTransform(state.cutaway.progress, 0.24, 0.24);
+      const xf = computeCutawayTransform(state.cutaway.progress, 0.26, 0.66);
       rifleLeftGroup.position.x = xf.leftX;
       rifleRightGroup.position.x = xf.rightX;
       rifleLeftGroup.rotation.y = xf.leftRotY;
       rifleRightGroup.rotation.y = xf.rightRotY;
-      obsidianCore.visible = state.cutaway.progress > 0.12;
-      obsidianCore.scale.setScalar(0.6 + xf.eased * 0.7);
-
-      const shot = interpolateCameraShot(
-        { pos: [0.0, 1.46, 2.85], look: [0.0, 1.32, 0.0], fov: 46 },
-        { pos: [0.0, 1.44, 2.45], look: [0.0, 1.32, 0.0], fov: 44 },
-        bp,
-      );
-      applyCameraShot(camera, shot, t, 0.01);
+      obsidianCore.visible = state.cutaway.progress > 0.1;
+      obsidianCore.scale.setScalar(0.65 + xf.eased * 0.55);
+      obsidianCore.rotation.y = Math.sin(t * 0.8) * 0.18;
     } else if (beatId === 'b07_robot') {
-      cctvRobot.visible = true;
-      cctvRobot.position.x = 1.0 - Math.min(1, bp * 1.45) * 0.65;
-      prisoner.group.visible = true;
-      prisoner.group.position.set(-0.42, 0, -1.65);
-      prisoner.group.rotation.y = 0.45;
-      prisoner.setAction(bp > 0.56 ? 'smash' : 'idle', t, Math.max(0, (bp - 0.56) / 0.35));
-      crows.update(t);
-      forestMotes.update(t);
-      if (bp > 0.72) {
-        smashBurst.update((bp - 0.72) / 0.26);
+      if (camState.subshotId === 'b07_switch_insert') {
+        insertEngineer.group.visible = true;
+        insertEngineer.setAction('flipSwitch', t, camState.localProgress);
+        remoteCtrl.ledMat.color.setHex(Math.floor(t * 6) % 2 === 0 ? 0xff2b20 : 0x551010);
+        remoteCtrl.switchMesh.rotation.x = camState.localProgress > 0.45 ? -0.45 : 0.35;
+      } else {
+        cctvRobot.visible = true;
+        cctvRobot.position.x = 0.95 - Math.min(1, (bp - 0.24) * 1.3) * 0.62;
+        cctvRedEye.visible = Math.floor(t * 5) % 2 === 0;
+        prisoner.group.visible = true;
+        prisoner.group.position.set(-0.42, 0, -1.65);
+        prisoner.group.rotation.y = 0.45;
+        prisoner.setAction(bp > 0.6 ? 'smash' : 'walk', t, Math.max(0, (bp - 0.6) / 0.35));
+        if (bp > 0.72) {
+          smashBurst.update((bp - 0.72) / 0.26);
+        }
       }
-      const shot = interpolateCameraShot(
-        { pos: [0.1, 1.38, 1.95], look: [0.0, 0.88, -1.45], fov: 50 },
-        { pos: [0.15, 1.25, 1.45], look: [0.0, 0.86, -1.5], fov: 48 },
-        bp,
-      );
-      applyCameraShot(camera, shot, t, 0.025);
     } else if (beatId === 'b08_storm') {
       rain.update(t);
+      puddleRipples.update(t);
       lampLight.intensity = 2.6 + Math.sin(t * 14) * 0.45;
-      keyLight.intensity = 0.9;
+      keyLight.intensity = 0.92;
       keyLight.color.setHex(0xb4c8e4);
 
       const flashA = Math.max(0, 1 - Math.abs(bp - 0.16) * 24);
-      const flashB = Math.max(0, 1 - Math.abs(bp - 0.58) * 22);
+      const flashB = Math.max(0, 1 - Math.abs(bp - 0.56) * 22);
       lightningLight.intensity = (flashA + flashB) * 4.8;
 
-      const showWaterCut = bp > 0.68;
+      const showWaterCut = camState.subshotId === 'b08_water_pov';
       constructGroup.visible = !showWaterCut;
       engineer.group.visible = !showWaterCut;
       commander.group.visible = !showWaterCut;
@@ -735,23 +1353,16 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
           leg.hip.rotation.x = swing;
           leg.knee.rotation.z = leg.side * (Math.abs(swing) * 0.35);
         }
-        engineer.setAction('idle', t);
+        engineer.setAction('flipSwitch', t, bp);
         commander.setAction('aim', t);
-
-        const shot = interpolateCameraShot(
-          { pos: [0.9, 1.72, 2.95], look: [0.15, 1.08, -2.0], fov: 48 },
-          { pos: [1.55, 1.62, 1.8], look: [0.2, 1.06, -1.9], fov: 46 },
-          Math.min(1, bp / 0.68),
-        );
-        applyCameraShot(camera, shot, t, 0.025);
       } else {
         floatingWater.update(t);
-        stormPrisoner.group.position.set(0.0, 0, -1.6);
-        stormPrisoner.setAction('idle', t);
-        applyCameraShot(camera, { pos: [0.45, 1.72, 1.65], look: [0.0, 1.0, -1.2], fov: 46 }, t, 0.018);
+        stormPrisoner.group.position.set(0.0, 0, -1.52);
+        stormPrisoner.setAction('handOverWater', t);
       }
     } else if (beatId === 'b09_echoes') {
       rain.update(t);
+      puddleRipples.update(t);
       lampLight.intensity = 2.0 + Math.sin(t * 9) * 0.3;
       keyLight.intensity = 0.85;
       keyLight.color.setHex(0xb4c8e4);
@@ -761,8 +1372,9 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
       }
       floatingWater.group.visible = false;
       engineer.group.visible = bp < 0.34;
+      engineer.setAction('recoilBack', t, Math.min(1, bp / 0.34));
       commander.group.visible = true;
-      commander.setAction('aim', t);
+      commander.setAction(bp > 0.2 && bp < 0.3 ? 'recoilBack' : 'aim', t, Math.max(0, (bp - 0.2) / 0.1));
 
       stormPrisoner.group.visible = true;
       stormPrisoner.group.position.set(0.2, 0, -1.55);
@@ -778,36 +1390,24 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
         g.group.position.set(0.1 + i * 0.3, Math.max(0, (bp - 0.5) * 0.35) - i * 0.14, -1.75 - i * 0.38);
         g.setAction('ghostEcho', t - i * 0.28);
       }
-
-      const shot = interpolateCameraShot(
-        { pos: [0.35, 1.55, 2.05], look: [0.1, 1.05, -1.5], fov: 48 },
-        { pos: [0.35, 1.48, 1.45], look: [0.18, 0.92, -1.65], fov: 46 },
-        bp,
-      );
-      applyCameraShot(camera, shot, t, 0.02);
     } else if (beatId === 'b10_dice_loop') {
-      crows.update(t);
-      forestMotes.update(t);
-      if (bp < 0.78) {
-        diceHolder.visible = bp > 0.42;
-        diceHolder.rotation.set(t * 1.4, t * 2.1, t * 0.8);
-        yearSpriteNow.sprite.visible = bp < 0.45;
-        const shot =
-          bp < 0.45
-            ? { pos: [0.0, 1.8, 3.8] as [number, number, number], look: [0.0, 1.5, -2.5] as [number, number, number], fov: 50 }
-            : { pos: [0.0, 1.15, 1.45] as [number, number, number], look: [0.0, 0.85, -0.5] as [number, number, number], fov: 44 };
-        applyCameraShot(camera, shot, t, 0.014);
+      if (camState.subshotId === 'b10_dice_pov') {
+        diceHolder.visible = bp > 0.36;
+        diceHolder.rotation.set(t * 1.45, t * 2.05, t * 0.85);
+        yearSpriteNow.sprite.visible = bp < 0.42;
       } else {
-        // TRUE SEAMLESS LOOP: exact match of t=0.0 framing, presenter pose, position, lighting & fog!
+        // EXACT SEAMLESS LOOP matching t = 0.0!
         presenter.group.visible = true;
         presenter.group.position.set(0.0, 0, 0.25);
         presenter.group.rotation.y = 0;
-        presenter.setPose('explain', 1, 'explain', t);
+        presenter.setExpression('suspicious');
+        presenter.setPose('explain', 1, 'explain', 0);
+        presenter.setMouthOpen(0);
         prisoner.group.visible = true;
         prisoner.group.position.set(-0.78, 0, -2.55);
-        prisoner.setAction('idle', t);
-        applyCameraShot(camera, INTRO_LOOP_SHOT, 0, 0);
-        lookTarget.set(camera.position.x, camera.position.y - 0.1, camera.position.z);
+        prisoner.setAction('sitByFire', 0);
+        applyDirectedCamera(camera, evaluateCameraShot([INTRO_LOOP_SHOT], 0, 0, false));
+        lookTarget.set(camera.position.x, camera.position.y, camera.position.z);
         presenter.lookAt(lookTarget);
       }
     }
@@ -839,12 +1439,23 @@ export function createScene(viewWidth = 270, viewHeight = 480): EpisodeSceneCont
   const dispose = (): void => {
     presenter.dispose();
     prisoner.dispose();
+    insertEngineer.dispose();
     miniPrisoner.dispose();
     stormPrisoner.dispose();
     engineer.dispose();
     commander.dispose();
     duelists.forEach((d) => d.dispose());
     ghostEchoes.forEach((g) => g.dispose());
+    forestTerrain.dispose();
+    forestClutter.dispose();
+    stormTerrain.dispose();
+    stormClutter.dispose();
+    puddleRipples.dispose();
+    campfireFx.dispose();
+    shaftA.dispose();
+    shaftB.dispose();
+    dioShaft.dispose();
+    windowSpill.dispose();
     crows.dispose();
     forestMotes.dispose();
     yearSpriteOld.dispose();

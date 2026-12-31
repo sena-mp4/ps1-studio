@@ -1,0 +1,28 @@
+# Medieval beveled broadsword (Y = blade forward, Z = edge height, grip near origin)
+_pom = cyl(0.036, 0.04, z0=0.0, segs=6) | rot(90, 0, 0) | move(0.0, -0.14, 0.0)
+_grip = cyl(0.022, 0.20, z0=0.0, segs=6) | rot(-90, 0, 0) | move(0.0, -0.15, 0.0)
+_guard_bar = box(0.042, 0.044, 0.28, at=(0.0, 0.045, 0.0)) | bevel("all", 0.008, segs=1)
+_guard_l = cone(0.028, 0.0, 0.045, segs=4) | move(0.0, 0.045, 0.135)
+_guard_r = cone(0.028, 0.0, 0.045, segs=4) | rot(180, 0, 0) | move(0.0, 0.045, -0.135)
+
+# Tapered diamond cross-section broadsword blade via extrude + bevel
+_blade_body = extrude2d([(0.055, -0.044), (0.80, -0.032), (0.97, 0.0), (0.80, 0.032), (0.055, 0.044)], -0.015, 0.015, plane="yz") | bevel("all", 0.007, segs=1)
+_fuller_l = box(0.008, 0.56, 0.022, at=(0.016, 0.36, 0.0))
+_fuller_r = box(0.008, 0.56, 0.022, at=(-0.016, 0.36, 0.0))
+
+hilt = _pom
+  | add(_grip)
+  | flat()
+  | mat("leather_grip", color=(0.24, 0.15, 0.10), roughness=0.88)
+
+guard = _guard_bar
+  | add(_guard_l)
+  | add(_guard_r)
+  | flat()
+  | mat("iron_guard", color=(0.38, 0.36, 0.34), metallic=0.85, roughness=0.45)
+
+blade = _blade_body
+  | cut(_fuller_l)
+  | cut(_fuller_r)
+  | flat()
+  | mat("steel_blade", color=(0.66, 0.69, 0.72), metallic=0.9, roughness=0.32)

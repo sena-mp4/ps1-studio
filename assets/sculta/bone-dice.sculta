@@ -1,4 +1,4 @@
-# Carved ancient bone die with sunken pip facets (centered at origin, ~0.28m cube)
+# Carved ancient bone die with sunken pip facets (optimized lightweight <80KB)
 _s = 0.28
 _h = 0.14
 _pr = 0.024
@@ -7,37 +7,37 @@ _pd = 0.032
 _core = box(_s, _s, _s, at=(0.0, 0.0, 0.0)) | bevel("all", 0.022, segs=1)
 
 # Face +Z (1 pip)
-_p_top = cyl(_pr, _pd, z0=_h - 0.018)
+_p_top = cyl(_pr, _pd, z0=_h - 0.018, segs=6)
 
 # Face -Z (6 pips)
-_p_bot1 = cyl(_pr, _pd, z0=-_h - 0.014) | move(-0.065, -0.065, 0.0)
-_p_bot2 = cyl(_pr, _pd, z0=-_h - 0.014) | move(0.065, -0.065, 0.0)
-_p_bot3 = cyl(_pr, _pd, z0=-_h - 0.014) | move(-0.065, 0.0, 0.0)
-_p_bot4 = cyl(_pr, _pd, z0=-_h - 0.014) | move(0.065, 0.0, 0.0)
-_p_bot5 = cyl(_pr, _pd, z0=-_h - 0.014) | move(-0.065, 0.065, 0.0)
-_p_bot6 = cyl(_pr, _pd, z0=-_h - 0.014) | move(0.065, 0.065, 0.0)
+_p_bot1 = cyl(_pr, _pd, z0=-_h - 0.014, segs=6) | move(-0.065, -0.065, 0.0)
+_p_bot2 = cyl(_pr, _pd, z0=-_h - 0.014, segs=6) | move(0.065, -0.065, 0.0)
+_p_bot3 = cyl(_pr, _pd, z0=-_h - 0.014, segs=6) | move(-0.065, 0.0, 0.0)
+_p_bot4 = cyl(_pr, _pd, z0=-_h - 0.014, segs=6) | move(0.065, 0.0, 0.0)
+_p_bot5 = cyl(_pr, _pd, z0=-_h - 0.014, segs=6) | move(-0.065, 0.065, 0.0)
+_p_bot6 = cyl(_pr, _pd, z0=-_h - 0.014, segs=6) | move(0.065, 0.065, 0.0)
 
 # Face +Y (2 pips)
-_p_py1 = cyl(_pr, _pd, z0=_h - 0.018) | rot(-90, 0, 0) | move(-0.06, 0.0, 0.06)
-_p_py2 = cyl(_pr, _pd, z0=_h - 0.018) | rot(-90, 0, 0) | move(0.06, 0.0, -0.06)
+_p_py1 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(-90, 0, 0) | move(-0.06, 0.0, 0.06)
+_p_py2 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(-90, 0, 0) | move(0.06, 0.0, -0.06)
 
 # Face -Y (5 pips)
-_p_ny1 = cyl(_pr, _pd, z0=_h - 0.018) | rot(90, 0, 0)
-_p_ny2 = cyl(_pr, _pd, z0=_h - 0.018) | rot(90, 0, 0) | move(-0.065, 0.0, 0.065)
-_p_ny3 = cyl(_pr, _pd, z0=_h - 0.018) | rot(90, 0, 0) | move(0.065, 0.0, 0.065)
-_p_ny4 = cyl(_pr, _pd, z0=_h - 0.018) | rot(90, 0, 0) | move(-0.065, 0.0, -0.065)
-_p_ny5 = cyl(_pr, _pd, z0=_h - 0.018) | rot(90, 0, 0) | move(0.065, 0.0, -0.065)
+_p_ny1 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(90, 0, 0)
+_p_ny2 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(90, 0, 0) | move(-0.065, 0.0, 0.065)
+_p_ny3 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(90, 0, 0) | move(0.065, 0.0, 0.065)
+_p_ny4 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(90, 0, 0) | move(-0.065, 0.0, -0.065)
+_p_ny5 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(90, 0, 0) | move(0.065, 0.0, -0.065)
 
 # Face +X (3 pips)
-_p_px1 = cyl(_pr, _pd, z0=_h - 0.018) | rot(0, 90, 0)
-_p_px2 = cyl(_pr, _pd, z0=_h - 0.018) | rot(0, 90, 0) | move(0.0, -0.065, -0.065)
-_p_px3 = cyl(_pr, _pd, z0=_h - 0.018) | rot(0, 90, 0) | move(0.0, 0.065, 0.065)
+_p_px1 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(0, 90, 0)
+_p_px2 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(0, 90, 0) | move(0.0, -0.065, -0.065)
+_p_px3 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(0, 90, 0) | move(0.0, 0.065, 0.065)
 
 # Face -X (4 pips)
-_p_nx1 = cyl(_pr, _pd, z0=_h - 0.018) | rot(0, -90, 0) | move(0.0, -0.06, -0.06)
-_p_nx2 = cyl(_pr, _pd, z0=_h - 0.018) | rot(0, -90, 0) | move(0.0, 0.06, -0.06)
-_p_nx3 = cyl(_pr, _pd, z0=_h - 0.018) | rot(0, -90, 0) | move(0.0, -0.06, 0.06)
-_p_nx4 = cyl(_pr, _pd, z0=_h - 0.018) | rot(0, -90, 0) | move(0.0, 0.06, 0.06)
+_p_nx1 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(0, -90, 0) | move(0.0, -0.06, -0.06)
+_p_nx2 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(0, -90, 0) | move(0.0, 0.06, -0.06)
+_p_nx3 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(0, -90, 0) | move(0.0, -0.06, 0.06)
+_p_nx4 = cyl(_pr, _pd, z0=_h - 0.018, segs=6) | rot(0, -90, 0) | move(0.0, 0.06, 0.06)
 
 bone_die = _core
   | cut(_p_top)

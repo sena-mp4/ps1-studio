@@ -1,0 +1,17 @@
+# Gaul bronze-leaf spear on gnarled ash shaft (Y = spear forward, grip near origin)
+_shaft = cyl(0.022, 1.55, z0=0.0, segs=6) | rot(-90, 0, 0) | move(0.0, -0.45, 0.0)
+_butt_cap = cone(0.028, 0.0, 0.12, segs=6) | rot(90, 0, 0) | move(0.0, -0.44, 0.0)
+_ferrule = cyl(0.032, 0.14, z0=0.0, segs=6) | rot(-90, 0, 0) | move(0.0, 1.04, 0.0)
+_leaf = extrude2d([(1.15, -0.018), (1.24, -0.068), (1.42, -0.042), (1.56, 0.0), (1.42, 0.042), (1.24, 0.068), (1.15, 0.018)], -0.012, 0.012, plane="yz") | bevel("all", 0.006, segs=1)
+_ridge = extrude2d([(1.14, -0.012), (1.52, 0.0), (1.14, 0.012)], -0.022, 0.022, plane="yz")
+
+wood_shaft = _shaft
+  | flat()
+  | mat("ash_wood", color=(0.36, 0.25, 0.16), roughness=0.92)
+
+spearhead = _ferrule
+  | add(_leaf)
+  | add(_ridge)
+  | add(_butt_cap)
+  | flat()
+  | mat("aged_bronze", color=(0.56, 0.44, 0.24), metallic=0.78, roughness=0.46)
